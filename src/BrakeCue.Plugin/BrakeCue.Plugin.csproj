@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SimHub plugin. Build on Windows with SimHub installed; set SimHubDir if it is not in the default
+       location, e.g. dotnet build -p:SimHubDir="D:\SimHub\" -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>BrakeCue</AssemblyName>
+    <RootNamespace>BrakeCuePlugin</RootNamespace>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Version>0.1.0</Version>
+    <SimHubDir Condition="'$(SimHubDir)' == ''">C:\Program Files (x86)\SimHub\</SimHubDir>
+    <!-- Copy the built DLL into SimHub's folder so it is picked up on the next SimHub start. -->
+    <DeployToSimHub Condition="'$(DeployToSimHub)' == ''">true</DeployToSimHub>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The core logic is compiled in so the plugin ships as a single DLL. -->
+    <Compile Include="..\BrakeCue.Core\**\*.cs" Exclude="..\BrakeCue.Core\obj\**;..\BrakeCue.Core\bin\**" LinkBase="Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Provided by SimHub at runtime: never copy them next to the plugin. -->
+    <Reference Include="SimHub.Plugins">
+      <HintPath>$(SimHubDir)SimHub.Plugins.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="GameReaderCommon">
+      <HintPath>$(SimHubDir)GameReaderCommon.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SimHub.Logging">
+      <HintPath>$(SimHubDir)SimHub.Logging.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="log4net">
+      <HintPath>$(SimHubDir)log4net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(SimHubDir)Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="DeployToSimHub" AfterTargets="Build" Condition="'$(DeployToSimHub)' == 'true' And Exists('$(SimHubDir)SimHub.Plugins.dll')">
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(SimHubDir)" ContinueOnError="true" />
+  </Target>
+</Project>

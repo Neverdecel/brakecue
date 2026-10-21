@@ -1,0 +1,156 @@
+using System.Collections.Generic;
+using System.Linq;
+using BrakeCue.Core;
+using Xunit;
+
+namespace BrakeCue.Core.Tests
+{
+    public class CueEngineTests
+    {
+        private static CueEngine NewEngine(BrakeCueSettings s = null, CarProfile p = null)
+        {
+            var e = new CueEngine(s ?? new BrakeCueSettings());
+            e.SetProfile(p ?? new CarProfile("test", 40));
+            return e;
+        }
+
+        private static List<CueState> Run(CueEngine e, IEnumerable<TelemetrySample> xs)
+        {
+            var states = new List<CueState>();
+            foreach (var x in xs)
+            {
+                e.Update(x);
+                states.Add(e.State.Clone());
+            }
+            return states;
+        }
+
+        [Fact]
+        public void NoZoneBelowStartThresholdOrAtLowSpeed()
+        {
+            var e = NewEngine();
+            e.Update(new TelemetrySample { Time = 0, Brake = 0.04, SpeedMs = 50, LongAccel = -1 });
+            Assert.False(e.State.InZone);
+            e.Update(new TelemetrySample { Time = 0.02, Brake = 0.5, SpeedMs = 5, LongAccel = -5 });
+            Assert.False(e.State.InZone);
+            e.Update(new TelemetrySample { Time = 0.04, Brake = 0.5, SpeedMs = 30, LongAccel = -5 });
+            Assert.True(e.State.InZone);
+            Assert.Equal(SignalSource.DecelGain, e.State.Source);
+            e.Update(new TelemetrySample { Time = 0.06, Brake = 0.0, SpeedMs = 30, LongAccel = 0 });
+            Assert.False(e.State.InZone);
+            Assert.Equal(0, e.State.Closeness);
+        }
+
+        [Fact]
+        public void ClosenessRisesAsDecelGainFlattens()
+        {
+            var car = new SimCar();
+            var e = NewEngine();
+            var states = Run(e, car.Zone(200, 0.98, rampSec: 0.6));
+
+            var ramp = states.Where(s => s.InZone).Take((int)(0.6 * SimCar.Hz)).ToList();
+            double early = ramp[ramp.Count / 3].Closeness;
+            double late = ramp.Last().Closeness;
+            Assert.True(late > early + 0.2, $"early {early:F2} late {late:F2}");
+            Assert.True(late > 0.5, $"late {late:F2}");
+            Assert.True(ramp.Last().PeakGain > ramp.Last().DecelGain);
+        }
+
+        [Fact]
+        public void AbsMeansOverLimitAndSilencesTheBuzz()
+        {
+            var car = new SimCar { HasAbs = true };
+            var e = NewEngine();
+            var states = Run(e, car.Zone(200, 1.3));
+            var over = states.Where(s => s.OverLimit).ToList();
+            Assert.NotEmpty(over);
+            Assert.All(over, s => Assert.Equal(0, s.CueIntensity));
+            Assert.All(over, s => Assert.Equal(1, s.Closeness));
+        }
+
+        [Fact]
+        public void LockupWithoutAbsIsDetectedFromDecelDrop()
+        {
+            var car = new SimCar { HasAbs = false };
+            var e = NewEngine();
+            var states = Run(e, car.Zone(200, 1.3));
+            Assert.Contains(states, s => s.OverLimit);
+        }
+
+        [Fact]
+        public void CleanStopNeverReportsOverLimit()
+        {
+            var car = new SimCar { HasAbs = false };
+            var e = NewEngine();
+            var states = Run(e, car.Zone(200, 0.7, trailKmh: 150));
+            Assert.DoesNotContain(states, s => s.OverLimit);
+        }
+
+        [Fact]
+        public void OverLimitIsHeldLongEnoughToFeel()
+        {
+            var s = new BrakeCueSettings { OverLimitHoldSec = 0.1 };
+            var e = NewEngine(s);
+            double t = 0;
+            for (int i = 0; i < 10; i++, t += 1 / 60.0)
+                e.Update(new TelemetrySample { Time = t, Brake = 0.6, SpeedMs = 40, LongAccel = -15, AbsActive = i == 5, AbsAvailable = true });
+            // ABS was active for one tick at i=5 (t≈0.083); still held 4 ticks later (t≈0.15).
+            Assert.True(e.State.OverLimit);
+            for (int i = 0; i < 5; i++, t += 1 / 60.0)
+                e.Update(new TelemetrySample { Time = t, Brake = 0.6, SpeedMs = 40, LongAccel = -15, AbsAvailable = true });
+            Assert.False(e.State.OverLimit);
+        }
+
+        [Fact]
+        public void WithoutDecelChannelFallsBackToBrakeThreshold()
+        {
+            var s = new BrakeCueSettings { FallbackBrakeThreshold = 0.8 };
+            var e = NewEngine(s);
+            e.Update(new TelemetrySample { Time = 0, Brake = 0.4, SpeedMs = 40, AbsAvailable = true });
+            Assert.Equal(SignalSource.AbsThreshold, e.State.Source);
+            Assert.Equal(0.5, e.State.Closeness, 3);
+            Assert.False(e.State.OverLimit);
+            e.Update(new TelemetrySample { Time = 0.02, Brake = 0.7, SpeedMs = 40, AbsActive = true, AbsAvailable = true });
+            Assert.True(e.State.OverLimit);
+        }
+
+        [Fact]
+        public void WithoutDecelOrAbsTheThresholdMarksOverLimit()
+        {
+            var s = new BrakeCueSettings { FallbackBrakeThreshold = 0.8 };
+            var e = NewEngine(s);
+            e.Update(new TelemetrySample { Time = 0, Brake = 0.9, SpeedMs = 40 });
+            Assert.True(e.State.OverLimit);
+        }
+
+        [Fact]
+        public void TelemetryGapRejectsZone()
+        {
+            var e = NewEngine();
+            e.Update(new TelemetrySample { Time = 0, Brake = 0.5, SpeedMs = 40, LongAccel = -10 });
+            e.Update(new TelemetrySample { Time = 5, Brake = 0.5, SpeedMs = 40, LongAccel = -10 });
+            Assert.Equal("telemetry gap", e.State.LastZoneRejectReason);
+        }
+
+        [Theory]
+        [InlineData(0.4, 0.5, 0.9, 0.0)]
+        [InlineData(0.5, 0.5, 0.9, 0.0)]
+        [InlineData(0.7, 0.5, 0.9, 0.5)]
+        [InlineData(0.9, 0.5, 0.9, 1.0)]
+        [InlineData(1.0, 0.5, 0.9, 1.0)]
+        public void ShapeIsSilentBelowOnsetAndFullAtPeak(double c, double onset, double peak, double expected)
+        {
+            Assert.Equal(expected, CueEngine.Shape(c, onset, peak), 3);
+        }
+
+        [Fact]
+        public void ManualOverrideWinsOverLearned()
+        {
+            var s = new BrakeCueSettings { OverrideCueOnset = true, ManualCueOnset = 0.33, MinSamplesPerBand = 1 };
+            var e = NewEngine(s);
+            var band = new BandStats { Samples = 10, CueOnset = 0.7, CuePeak = 0.9 };
+            Assert.Equal(0.33, e.EffectiveOnset(band));
+            Assert.Equal(0.9, e.EffectivePeak(band));
+        }
+    }
+}

@@ -1,0 +1,101 @@
+<UserControl x:Class="BrakeCuePlugin.SettingsControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="OnLoaded" Unloaded="OnUnloaded">
+    <UserControl.Resources>
+        <Style x:Key="Section" TargetType="GroupBox">
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,2,0,6" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="12" MaxWidth="900" HorizontalAlignment="Left">
+
+            <GroupBox Header="Live" Style="{StaticResource Section}">
+                <StackPanel>
+                    <TextBlock x:Name="LiveHeader" FontWeight="SemiBold" />
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="60" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="26" />
+                            <RowDefinition Height="26" />
+                            <RowDefinition Height="26" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Closeness" VerticalAlignment="Center" />
+                        <ProgressBar x:Name="ClosenessBar" Grid.Column="1" Minimum="0" Maximum="1" Height="16" />
+                        <TextBlock x:Name="ClosenessText" Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" />
+
+                        <TextBlock Grid.Row="1" Text="Cue intensity" VerticalAlignment="Center" />
+                        <ProgressBar x:Name="CueBar" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Height="16" />
+                        <TextBlock x:Name="CueText" Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" />
+
+                        <TextBlock Grid.Row="2" Text="Over limit" VerticalAlignment="Center" />
+                        <Border x:Name="OverLimitLamp" Grid.Row="2" Grid.Column="1" Width="60" Height="16"
+                                HorizontalAlignment="Left" CornerRadius="3" Background="#40808080" />
+                    </Grid>
+                    <TextBlock x:Name="LiveDetails" Margin="0,8,0,0" FontFamily="Consolas" TextWrapping="Wrap" />
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Cue shaping" Style="{StaticResource Section}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="The cue is silent below the onset and at full strength at the peak (both in Closeness, 0..1). They are learned per car and speed band; tick Manual to pin a value. Learned values shown are for the current band." />
+                    <StackPanel x:Name="CuePanel" />
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Learning" Style="{StaticResource Section}">
+                <StackPanel>
+                    <CheckBox x:Name="LearningEnabledBox" Content="Learn from telemetry" Margin="0,0,0,6" />
+                    <CheckBox x:Name="TrailLayerBox" Content="Trail-braking layer (use learned per-band limit while holding / releasing)" Margin="0,0,0,6" />
+                    <StackPanel x:Name="LearningPanel" />
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Detection and smoothing" Style="{StaticResource Section}">
+                <StackPanel x:Name="DetectionPanel" />
+            </GroupBox>
+
+            <GroupBox Header="Learned data per car" Style="{StaticResource Section}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="Car" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="CarBox" MinWidth="260" SelectionChanged="OnCarSelected" />
+                        <Button Content="Refresh" Margin="8,0,0,0" Padding="10,2" Click="OnRefreshCars" />
+                    </StackPanel>
+                    <TextBlock x:Name="CarSummary" Style="{StaticResource Hint}" />
+                    <DataGrid x:Name="BandGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                              SelectionMode="Single" HeadersVisibility="Column" MaxHeight="320">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Band (km/h)" Binding="{Binding Band}" />
+                            <DataGridTextColumn Header="Zones" Binding="{Binding Samples}" />
+                            <DataGridTextColumn Header="Peak decel (m/s²)" Binding="{Binding PeakDecel, StringFormat=F2}" />
+                            <DataGridTextColumn Header="ABS/lock decel" Binding="{Binding LimitDecel, StringFormat=F2}" />
+                            <DataGridTextColumn Header="ABS/lock brake" Binding="{Binding LimitBrake, StringFormat=P0}" />
+                            <DataGridTextColumn Header="Limit events" Binding="{Binding LimitSamples}" />
+                            <DataGridTextColumn Header="Cue onset" Binding="{Binding Onset}" />
+                            <DataGridTextColumn Header="Cue peak" Binding="{Binding Peak}" />
+                            <DataGridTextColumn Header="Avg score" Binding="{Binding Score, StringFormat=F2}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Content="Reset selected band" Padding="10,2" Click="OnResetBand" />
+                        <Button Content="Reset car" Padding="10,2" Margin="8,0,0,0" Click="OnResetCar" />
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

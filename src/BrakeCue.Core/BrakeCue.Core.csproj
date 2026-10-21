@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SimHub-independent logic. The plugin compiles these sources in directly so it ships as one DLL;
+       this project exists so the logic can be built and unit-tested on any OS. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>BrakeCue.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- SimHub ships Newtonsoft.Json; the plugin references SimHub's copy instead of this package. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+  </ItemGroup>
+</Project>

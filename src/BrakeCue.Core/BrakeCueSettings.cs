@@ -1,0 +1,113 @@
+namespace BrakeCue.Core
+{
+    /// <summary>
+    /// All user-visible tuning values. Serialised by SimHub's common settings (Newtonsoft.Json),
+    /// so keep everything as public read/write properties with sensible defaults.
+    /// </summary>
+    public class BrakeCueSettings
+    {
+        // --- Braking zone detection ---
+
+        /// <summary>Brake input above which a braking zone starts.</summary>
+        public double ZoneStartBrake { get; set; } = 0.05;
+
+        /// <summary>Brake input below which the zone ends (hysteresis below the start threshold).</summary>
+        public double ZoneEndBrake { get; set; } = 0.02;
+
+        /// <summary>Minimum speed (m/s) for a zone to start; avoids pit-lane / parking noise.</summary>
+        public double ZoneMinSpeedMs { get; set; } = 8.0;
+
+        // --- Deceleration gain (layer 3) ---
+
+        /// <summary>Brake input below which the gain is not measured (pedal bite / deadzone).</summary>
+        public double GainMinBrake { get; set; } = 0.10;
+
+        /// <summary>Minimum brake increase between two gain measurements; smaller steps are too noisy.</summary>
+        public double GainBrakeStep { get; set; } = 0.02;
+
+        /// <summary>EMA factor for the decel gain (0..1, higher = less smoothing).</summary>
+        public double GainSmoothing { get; set; } = 0.35;
+
+        // --- Over-limit detection (layer 4 and lockup) ---
+
+        /// <summary>Minimum decel drop (m/s²) inside the lockup window that counts as a lockup.</summary>
+        public double LockupDropMs2 { get; set; } = 2.5;
+
+        /// <summary>Minimum decel drop as a fraction of the recent decel that counts as a lockup.</summary>
+        public double LockupDropFraction { get; set; } = 0.18;
+
+        /// <summary>Window (s) over which a lockup decel drop is measured.</summary>
+        public double LockupWindowSec { get; set; } = 0.15;
+
+        /// <summary>Minimum time (s) OverLimit stays on once triggered, so the thump is perceivable.</summary>
+        public double OverLimitHoldSec { get; set; } = 0.12;
+
+        /// <summary>Brake input treated as the limit when no decel channel exists and nothing is learned yet.</summary>
+        public double FallbackBrakeThreshold { get; set; } = 0.85;
+
+        // --- Speed-banded limit model ---
+
+        /// <summary>Width of a speed band in km/h. Changing it resets learned data for a car on next load.</summary>
+        public int SpeedBandWidthKmh { get; set; } = 40;
+
+        /// <summary>Use the learned per-band limit while holding / releasing the brake (trail braking).</summary>
+        public bool TrailLayerEnabled { get; set; } = true;
+
+        // --- Self-learning ---
+
+        public bool LearningEnabled { get; set; } = true;
+
+        /// <summary>Fraction of the distance to the target a learned threshold moves per good zone.</summary>
+        public double LearningRate { get; set; } = 0.05;
+
+        /// <summary>Hard cap on how far a learned threshold may move per zone.</summary>
+        public double MaxStepPerZone { get; set; } = 0.02;
+
+        /// <summary>Zones a band needs before its learned values are used or adjusted.</summary>
+        public int MinSamplesPerBand { get; set; } = 8;
+
+        /// <summary>Zones at which the learned limit is fully trusted over the gain-based value.</summary>
+        public int FullTrustSamples { get; set; } = 30;
+
+        /// <summary>Decel at or above this fraction of the limit counts as "near peak" for zone scoring.</summary>
+        public double NearPeakFraction { get; set; } = 0.92;
+
+        /// <summary>Decel fraction of the limit at which the cue onset is sampled for learning.</summary>
+        public double OnsetDecelFraction { get; set; } = 0.80;
+
+        /// <summary>A zone only teaches thresholds if its score is at or above this percentile of the band's recent scores.</summary>
+        public double GoodZonePercentile { get; set; } = 0.6;
+
+        // --- Cue shaping (learned per car/band, with manual override) ---
+
+        /// <summary>Closeness at which the cue starts (used until a band has learned its own).</summary>
+        public double DefaultCueOnset { get; set; } = 0.5;
+
+        /// <summary>Closeness at which the cue reaches full strength (used until a band has learned its own).</summary>
+        public double DefaultCuePeak { get; set; } = 0.95;
+
+        public bool OverrideCueOnset { get; set; }
+        public double ManualCueOnset { get; set; } = 0.5;
+
+        public bool OverrideCuePeak { get; set; }
+        public double ManualCuePeak { get; set; } = 0.95;
+
+        // --- Outlier rejection ---
+
+        public double MinZoneDurationSec { get; set; } = 0.4;
+
+        /// <summary>Decel above this (m/s²) is treated as contact / bad data, ~6 g.</summary>
+        public double MaxPlausibleDecelMs2 { get; set; } = 60.0;
+
+        /// <summary>Yaw rate (rad/s) above which the zone is treated as a spin.</summary>
+        public double MaxYawRate { get; set; } = 1.2;
+
+        /// <summary>Telemetry gap (s) that ends the zone and marks it invalid (pause, replay jump, tow).</summary>
+        public double MaxSampleGapSec { get; set; } = 0.25;
+
+        public BrakeCueSettings Clone()
+        {
+            return (BrakeCueSettings)MemberwiseClone();
+        }
+    }
+}

@@ -1,0 +1,235 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+using System.Windows.Media;
+using BrakeCue.Core;
+using GameReaderCommon;
+using SimHub.Plugins;
+
+namespace BrakeCuePlugin
+{
+    /// <summary>
+    /// SimHub entry point. The class is named <c>BrakeCue</c> because SimHub prefixes plugin
+    /// properties with the plugin type name, giving <c>BrakeCue.Closeness</c> etc.
+    /// </summary>
+    [PluginDescription("Perception-tuned brake haptics: a cue for how close you are to the braking limit, learned per car and speed band.")]
+    [PluginAuthor("BrakeCue")]
+    [PluginName("BrakeCue")]
+    public class BrakeCue : IPlugin, IDataPlugin, IWPFSettingsV2
+    {
+        private const string SettingsName = "GeneralSettings";
+        private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(30);
+
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly IRacingTelemetry _iracing = new IRacingTelemetry();
+        private CueEngine _engine;
+        private ProfileStore _store;
+        private string _carId = "";
+        private bool _dirty;
+        private bool _wasRunning;
+        private TimeSpan _lastSave;
+        private Task _pendingSave = Task.FromResult(0);
+
+        public BrakeCueSettings Settings { get; private set; }
+
+        public PluginManager PluginManager { get; set; }
+
+        public ImageSource PictureIcon => PluginIcon.Create();
+
+        public string LeftMenuTitle => "BrakeCue";
+
+        internal CueEngine Engine => _engine;
+        internal ProfileStore Store => _store;
+        internal string CurrentCarId => _carId;
+        internal string DecelChannel => _iracing.DecelChannel;
+        internal string CurrentGame { get; private set; } = "";
+
+        /// <summary>Raised (on SimHub's data thread) when the active car changes.</summary>
+        internal event Action CarChanged;
+
+        public void Init(PluginManager pluginManager)
+        {
+            SimHub.Logging.Current.Info("BrakeCue: starting");
+            Settings = this.ReadCommonSettings<BrakeCueSettings>(SettingsName, () => new BrakeCueSettings());
+            _store = new ProfileStore(DataFolder());
+            _engine = new CueEngine(Settings);
+            _engine.ZoneFinished += r => { if (r.Learned) _dirty = true; };
+
+            var st = _engine.State;
+            this.AttachDelegate("Closeness", () => st.Closeness);
+            this.AttachDelegate("CueIntensity", () => st.CueIntensity);
+            this.AttachDelegate("OverLimit", () => st.OverLimit);
+            this.AttachDelegate("InZone", () => st.InZone);
+            this.AttachDelegate("Source", () => st.Source.ToString());
+            this.AttachDelegate("Decel", () => st.Decel);
+            this.AttachDelegate("DecelGain", () => st.DecelGain);
+            this.AttachDelegate("PeakGain", () => st.PeakGain);
+            this.AttachDelegate("SpeedBand", () => st.SpeedBand);
+            this.AttachDelegate("LearnedLimit", () => st.LearnedLimit);
+            this.AttachDelegate("LearnedLimitBrake", () => st.LearnedLimitBrake);
+            this.AttachDelegate("LearnedWeight", () => st.LearnedWeight);
+            this.AttachDelegate("BandSamples", () => st.BandSamples);
+            this.AttachDelegate("TrailRatio", () => st.TrailRatio);
+            this.AttachDelegate("ZoneScore", () => st.ZoneScore);
+            this.AttachDelegate("ZoneRejectReason", () => st.LastZoneRejectReason);
+            this.AttachDelegate("ZonesLearned", () => st.ZonesLearned);
+            this.AttachDelegate("CueOnset", () => st.CueOnset);
+            this.AttachDelegate("CuePeak", () => st.CuePeak);
+            this.AttachDelegate("CarId", () => _carId);
+
+            this.AddAction("ResetCurrentCar", (pm, name) => ResetCar(_carId));
+            this.AddAction("ToggleLearning", (pm, name) => Settings.LearningEnabled = !Settings.LearningEnabled);
+        }
+
+        public void DataUpdate(PluginManager pluginManager, ref GameData data)
+        {
+            bool running = data.GameRunning && !data.GamePaused && data.NewData != null
+                && string.Equals(data.GameName, IRacingTelemetry.GameName, StringComparison.OrdinalIgnoreCase);
+            CurrentGame = data.GameName ?? "";
+
+            if (!running)
+            {
+                if (_wasRunning)
+                {
+                    lock (_engine.SyncRoot) _engine.Interrupt();
+                    SaveIfDirty(force: true);
+                }
+                _wasRunning = false;
+                return;
+            }
+            _wasRunning = true;
+
+            string car = IRacingTelemetry.CarKey(data.NewData);
+            if (!string.Equals(car, _carId, StringComparison.Ordinal))
+                SwitchCar(car);
+
+            var sample = _iracing.Read(pluginManager, data.NewData, _clock.Elapsed.TotalSeconds);
+            lock (_engine.SyncRoot)
+            {
+                _engine.Settings = Settings;
+                _engine.Update(sample);
+            }
+
+            SaveIfDirty(force: false);
+        }
+
+        public void End(PluginManager pluginManager)
+        {
+            this.SaveCommonSettings(SettingsName, Settings);
+            FlushSave();
+        }
+
+        public Control GetWPFSettingsControl(PluginManager pluginManager)
+        {
+            return new SettingsControl(this);
+        }
+
+        internal void SaveSettings()
+        {
+            this.SaveCommonSettings(SettingsName, Settings);
+        }
+
+        /// <summary>Deletes everything learned for a car; if it is the active car, it starts fresh.</summary>
+        internal void ResetCar(string carId)
+        {
+            if (string.IsNullOrEmpty(carId)) return;
+            WaitForSave();
+            lock (_engine.SyncRoot)
+            {
+                _store.Delete(carId);
+                if (carId == _carId)
+                {
+                    _engine.SetProfile(new CarProfile(carId, Settings.SpeedBandWidthKmh));
+                    _dirty = false;
+                }
+            }
+            SimHub.Logging.Current.Info("BrakeCue: reset learned data for " + carId);
+        }
+
+        /// <summary>Deletes one speed band of a car.</summary>
+        internal void ResetBand(string carId, int bandStartKmh)
+        {
+            if (string.IsNullOrEmpty(carId)) return;
+            lock (_engine.SyncRoot)
+            {
+                CarProfile p = carId == _carId ? _engine.Profile : _store.Load(carId, Settings.SpeedBandWidthKmh, backupReplaced: false);
+                if (p == null || !p.ResetBand(bandStartKmh)) return;
+                _store.Save(p.Clone());
+            }
+        }
+
+        /// <summary>A consistent copy of a car's learned data for display.</summary>
+        internal CarProfile SnapshotProfile(string carId)
+        {
+            lock (_engine.SyncRoot)
+            {
+                if (carId == _carId && _engine.Profile != null) return _engine.Profile.Clone();
+            }
+            return _store.Load(carId, Settings.SpeedBandWidthKmh, backupReplaced: false);
+        }
+
+        internal CueState SnapshotState()
+        {
+            lock (_engine.SyncRoot) return _engine.State.Clone();
+        }
+
+        private void SwitchCar(string car)
+        {
+            FlushSave();
+            CarProfile profile = string.IsNullOrEmpty(car) ? null : _store.Load(car, Settings.SpeedBandWidthKmh);
+            lock (_engine.SyncRoot) _engine.SetProfile(profile);
+            _carId = car;
+            _dirty = false;
+            SimHub.Logging.Current.Info("BrakeCue: car " + (string.IsNullOrEmpty(car) ? "(unknown, learning off)" : car));
+            CarChanged?.Invoke();
+        }
+
+        private void FlushSave()
+        {
+            WaitForSave();
+            SaveIfDirty(force: true);
+            WaitForSave();
+        }
+
+        private void WaitForSave()
+        {
+            try { _pendingSave.Wait(TimeSpan.FromSeconds(5)); }
+            catch (AggregateException) { /* logged by the save task */ }
+        }
+
+        /// <summary>Writes the active profile at most every <see cref="SaveInterval"/>, off the data thread.</summary>
+        private void SaveIfDirty(bool force)
+        {
+            if (!_dirty || _engine.Profile == null) return;
+            var now = _clock.Elapsed;
+            if (!force && now - _lastSave < SaveInterval) return;
+            if (!_pendingSave.IsCompleted) return;
+
+            CarProfile copy;
+            lock (_engine.SyncRoot) copy = _engine.Profile.Clone();
+            _dirty = false;
+            _lastSave = now;
+            _pendingSave = Task.Run(() =>
+            {
+                try
+                {
+                    _store.Save(copy);
+                }
+                catch (Exception ex)
+                {
+                    _dirty = true;
+                    SimHub.Logging.Current.Error("BrakeCue: could not save " + copy.CarId + ": " + ex.Message);
+                }
+            });
+        }
+
+        private static string DataFolder()
+        {
+            // SimHub runs from its install folder; plugin data lives in PluginsData\Common next to the
+            // settings SimHub stores for us via SaveCommonSettings.
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PluginsData", "Common", "BrakeCue", "Cars");
+        }
+    }
+}

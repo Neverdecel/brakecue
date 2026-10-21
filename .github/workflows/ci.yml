@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  core-tests:
+    # The core logic has no SimHub dependency and is tested on Linux. The plugin itself needs
+    # SimHub's assemblies and is built locally on Windows.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tests/BrakeCue.Core.Tests/BrakeCue.Core.Tests.csproj --configuration Release
