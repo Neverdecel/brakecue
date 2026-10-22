@@ -168,8 +168,14 @@ namespace BrakeCue.Core
 
             if (absActive) return false; // ABS owns over-limit; its modulation would look like lockups.
 
-            double recentMax = 0;
-            foreach (var kv in _recentDecel) if (kv.Value > recentMax) recentMax = kv.Value;
+            // Reference: the highest decel held for two ticks running. A single-tick spike (kerb,
+            // bump) would otherwise make the normal level after it look like a lockup.
+            double recentMax = 0, previous = double.NaN;
+            foreach (var kv in _recentDecel)
+            {
+                if (!double.IsNaN(previous)) recentMax = Math.Max(recentMax, Math.Min(previous, kv.Value));
+                previous = kv.Value;
+            }
 
             double drop = recentMax - decel;
             bool brakeHeld = brake >= MaxBrakeInWindow() - 0.03;

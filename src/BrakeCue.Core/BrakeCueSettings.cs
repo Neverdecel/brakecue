@@ -40,7 +40,7 @@ namespace BrakeCue.Core
         public double LockupWindowSec { get; set; } = 0.15;
 
         /// <summary>How long (s) the decel drop must last to be a lockup rather than a bump. Cars without ABS only.</summary>
-        public double LockupConfirmSec { get; set; } = 0.05;
+        public double LockupConfirmSec { get; set; } = 0.08;
 
         /// <summary>Minimum time (s) OverLimit stays on once triggered, so the thump is perceivable.</summary>
         public double OverLimitHoldSec { get; set; } = 0.12;

@@ -73,6 +73,11 @@ namespace BrakeCue.Replay
             foreach (var s in new[] { "Approach", "AtLimit", "EaseOff", "OverLimit" })
                 Report(s, ticks.Select(t => t.Signal == s), replayed.Select(r => r.state.Signal.ToString() == s));
             Console.WriteLine($"{"thumps (no ABS in it)",-22} {Thumps(ticks.Select(t => (t.Zone, t.Signal, t.Abs))),8} {Thumps(replayed.Select(r => (r.tick.Zone, r.state.Signal.ToString(), r.tick.Abs))),9}");
+            if (Environment.GetEnvironmentVariable("REPLAY_LIST_THUMPS") == "1")
+            {
+                Console.WriteLine("live thumps:   " + ListThumps(ticks.Select(t => (t.Zone, t.Time, t.Signal))));
+                Console.WriteLine("replay thumps: " + ListThumps(replayed.Select(r => (r.tick.Zone, r.tick.Time, r.state.Signal.ToString()))));
+            }
             Console.WriteLine($"{"signal changes / zone",-22} {Changes(ticks.Select(t => (t.Zone, t.Signal))),8:F1} {Changes(replayed.Select(r => (r.tick.Zone, r.state.Signal.ToString()))),9:F1}");
             Console.WriteLine($"{"shortest signals < 0.25 s",-22} {Short(ticks.Select(t => (t.Zone, t.Signal))),8} {Short(replayed.Select(r => (r.tick.Zone, r.state.Signal.ToString()))),9}");
             return 0;
@@ -93,6 +98,21 @@ namespace BrakeCue.Replay
             for (int i = 1; i < list.Count; i++)
                 if (list[i].zone == list[i - 1].zone && list[i].signal != list[i - 1].signal) changes++;
             return (double)changes / Math.Max(1, zones);
+        }
+
+        /// <summary>Where each thump episode starts: zone and seconds into it.</summary>
+        private static string ListThumps(IEnumerable<(int zone, double time, string signal)> xs)
+        {
+            var list = xs.ToList();
+            var starts = new List<string>();
+            double zoneStart = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (i == 0 || list[i].zone != list[i - 1].zone) zoneStart = list[i].time;
+                bool starts_ = list[i].signal == "OverLimit" && (i == 0 || list[i - 1].zone != list[i].zone || list[i - 1].signal != "OverLimit");
+                if (starts_) starts.Add($"z{list[i].zone}@{list[i].time - zoneStart:F2}");
+            }
+            return string.Join(" ", starts);
         }
 
         /// <summary>Thump episodes, and in brackets how many had no ABS at all (a bump or false lockup).</summary>

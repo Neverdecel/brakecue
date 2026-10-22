@@ -159,6 +159,40 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
+        public void ASingleTickSpikeIsNotALockup()
+        {
+            // F3 at Zandvoort: decel 8, one tick of 14 over a kerb, back to 9. Measured against the
+            // spike, the normal level looked like a 35 % drop and thumped.
+            var e = NewEngine();
+            double t = 0;
+            var decels = new List<double>();
+            for (int i = 0; i < 20; i++) decels.Add(8);
+            decels.Add(14);
+            for (int i = 0; i < 30; i++) decels.Add(9);
+            foreach (double d in decels)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.3, SpeedMs = 50, LongAccel = -d });
+                Assert.False(e.State.OverLimit, $"thump at {t:F2}s");
+                t += 1 / 60.0;
+            }
+        }
+
+        [Fact]
+        public void ASustainedDropWithThePedalHeldIsALockup()
+        {
+            var e = NewEngine();
+            double t = 0;
+            bool locked = false;
+            for (int i = 0; i < 60; i++, t += 1 / 60.0)
+            {
+                double d = i < 20 ? 9 : 3.5; // F3, zone 13: 8-9 down to ~3 at a steady pedal
+                e.Update(new TelemetrySample { Time = t, Brake = 0.17, SpeedMs = 40, LongAccel = -d });
+                locked |= e.State.OverLimit;
+            }
+            Assert.True(locked);
+        }
+
+        [Fact]
         public void CleanStopNeverReportsOverLimit()
         {
             var car = new SimCar { HasAbs = false };
