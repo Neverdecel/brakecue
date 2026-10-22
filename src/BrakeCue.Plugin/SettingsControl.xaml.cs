@@ -45,10 +45,11 @@ namespace BrakeCuePlugin
             Bind(LearningEnabledBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.LearningEnabled));
             Bind(RecordZonesBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.RecordZones));
 
+            AddNumber(FeelPanel, "Buzz strength (0..100)", nameof(BrakeCueSettings.BuzzStrength), "Pulses and steady buzz alike; the meaning is in the rhythm.");
+            AddNumber(FeelPanel, "Thump strength (0..100)", nameof(BrakeCueSettings.ThumpStrength), "Past the limit (ABS / lockup).");
+
             AddNumber(HapticPanel, "Buzz frequency (Hz)", nameof(BrakeCueSettings.BuzzFrequencyHz), "Approaching the limit. Higher feels finer.");
-            AddNumber(HapticPanel, "Buzz strength (0..100)", nameof(BrakeCueSettings.BuzzStrength), "Pulses and steady buzz alike; the meaning is in the rhythm.");
-            AddNumber(HapticPanel, "Thump frequency (Hz)", nameof(BrakeCueSettings.ThumpFrequencyHz), "Past the limit (ABS / lockup). Keep it well below the buzz.");
-            AddNumber(HapticPanel, "Thump strength (0..100)", nameof(BrakeCueSettings.ThumpStrength), "");
+            AddNumber(HapticPanel, "Thump frequency (Hz)", nameof(BrakeCueSettings.ThumpFrequencyHz), "Keep it well below the buzz.");
             AddNumber(HapticPanel, "Silent below (m/s)", nameof(BrakeCueSettings.MinCueSpeedMs), "No cue at a crawl (8 m/s ≈ 29 km/h); the cue is also always silent in the pit lane.");
 
             AddNumber(CuePanel, "Cue onset", nameof(BrakeCueSettings.CueOnset), "Closeness (0..1) at which the approach pulses start.");
@@ -89,6 +90,7 @@ namespace BrakeCuePlugin
             _plugin.HealthChanged += OnPluginHealthChanged;
             RefreshCars();
             RefreshStatus();
+            RefreshTelemetry();
             _timer.Start();
         }
 
@@ -115,6 +117,47 @@ namespace BrakeCuePlugin
             RepairButton.Visibility = !h.Ok && h.CanRepair ? Visibility.Visible : Visibility.Collapsed;
             if (!h.Ok && !h.CanRepair)
                 StatusDetails.Text += Environment.NewLine + "Run BrakeCueSetup.exe again and choose Repair.";
+        }
+
+        private void RefreshTelemetry()
+        {
+            var t = _plugin.Telemetry;
+            bool asked = t.Consent.HasValue;
+            ConsentAsk.Visibility = asked ? Visibility.Collapsed : Visibility.Visible;
+            ConsentAnswered.Visibility = asked ? Visibility.Visible : Visibility.Collapsed;
+            TelemetryBox.IsChecked = t.Enabled;
+            if (!t.Enabled) TelemetryStatus.Text = "Off. Nothing is recorded for upload.";
+            else TelemetryStatus.Text = string.Format(CultureInfo.CurrentCulture, "On. {0} session(s) sent since SimHub started, {1} waiting{2}.",
+                t.Sent, t.Pending, string.IsNullOrEmpty(t.LastError) ? "" : " (last attempt: " + t.LastError + ", will retry)");
+        }
+
+        private void OnConsentYes(object sender, RoutedEventArgs e)
+        {
+            _plugin.Telemetry.SetConsent(true);
+            RefreshTelemetry();
+        }
+
+        private void OnConsentNo(object sender, RoutedEventArgs e)
+        {
+            _plugin.Telemetry.SetConsent(false);
+            RefreshTelemetry();
+        }
+
+        private void OnTelemetryToggled(object sender, RoutedEventArgs e)
+        {
+            _plugin.Telemetry.SetConsent(TelemetryBox.IsChecked == true);
+            RefreshTelemetry();
+        }
+
+        private async void OnDeleteMyData(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show("Delete everything this PC has sent to BrakeCue, and switch telemetry off?",
+                    "BrakeCue", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            bool ok = await _plugin.Telemetry.DeleteMyDataAsync();
+            RefreshTelemetry();
+            MessageBox.Show(ok ? "Your telemetry was deleted from the server, and sending is off."
+                               : "The server could not be reached (" + _plugin.Telemetry.LastError + "). Nothing more will be sent; please try again later.",
+                "BrakeCue", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
         private void OnRecheck(object sender, RoutedEventArgs e)
@@ -159,9 +202,26 @@ namespace BrakeCuePlugin
                 string.IsNullOrEmpty(st.LastZoneRejectReason) ? "" : "(not learned: " + st.LastZoneRejectReason + ")",
                 st.ZonesLearned, st.Signal, st.PredictedCloseness, _plugin.Engine.Profile?.Grip ?? 1.0);
 
-            // The band table changes only when a zone ends; refreshing it every 2 s is plenty.
-            if (++_tick % 20 == 0 && CarBox.SelectedItem as string == _plugin.CurrentCarId)
-                RefreshBands();
+            // The band table and the counters change only when a zone ends or a file is sent; every 2 s is plenty.
+            if (++_tick % 20 == 0)
+            {
+                RefreshLearning();
+                if (ConsentAnswered.Visibility == Visibility.Visible) RefreshTelemetry();
+                if (CarBox.SelectedItem as string == _plugin.CurrentCarId) RefreshBands();
+            }
+        }
+
+        /// <summary>Plain-language learning progress: how much of the speed range is learned, and how grip has moved.</summary>
+        private void RefreshLearning()
+        {
+            if (string.IsNullOrEmpty(_plugin.CurrentCarId)) { LearningText.Text = "Waiting for a session in iRacing or RaceRoom."; return; }
+            var p = _plugin.SnapshotProfile(_plugin.CurrentCarId);
+            if (p == null) return;
+            int trusted = p.Bands.Count(b => b.Samples >= _plugin.Settings.MinSamplesPerBand);
+            if (trusted == 0) { LearningText.Text = "Learning this session: the first braking zones use pedal feel only; the limit is learned within a few corners."; return; }
+            double grip = p.Grip;
+            string gripText = Math.Abs(grip - 1) < 0.02 ? "grip as at the start" : string.Format(CultureInfo.CurrentCulture, "grip {0:+0;-0} % since the start", (grip - 1) * 100);
+            LearningText.Text = string.Format(CultureInfo.CurrentCulture, "Limit learned in {0} of {1} speed band(s) you have braked in · {2}.", trusted, p.Bands.Count(b => b.Samples > 0), gripText);
         }
 
         private void RefreshCars()

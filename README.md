@@ -4,6 +4,14 @@ Perception-tuned brake haptics for SimHub. BrakeCue sends a haptic cue to the br
 
 Supports **iRacing** and **RaceRoom**. BrakeCue is a native C# SimHub plugin: it outputs SimHub properties that drive one haptic effect on your brake pedal (Simagic haptic pedals or a transducer), and it has its own settings page.
 
+## Install
+
+1. Download `BrakeCueSetup-<version>.exe` and run it. No admin rights needed. Windows SmartScreen may warn because the installer is not code-signed yet: *More info → Run anyway*.
+2. It finds SimHub, offers to close it, copies the plugin, and on Simagic haptic pedals sets up the brake effect for you (see [Haptic setup](#haptic-setup)). It asks once whether to send braking telemetry ([TELEMETRY.md](TELEMETRY.md)).
+3. SimHub starts again and asks whether to enable the BrakeCue plugin: say yes. Open *BrakeCue* in SimHub's left menu, check that *Status* says *Ready*, and press the test buttons.
+
+Run the installer again to update. *Repair* re-applies the pedal setup, and *Uninstall* removes BrakeCue (also under Windows *Apps*) and gives the brake pedal back to the effects it took it from.
+
 ## Design rules
 
 - People notice **change**, not steady levels, so the cue stays silent until it matters.
@@ -96,18 +104,12 @@ Use one effect, not two. On a pedal channel SimHub plays the **strongest** effec
 
 ### Simagic haptic pedals (P1000 / P2000 / P700 / P500)
 
-These are set up under **Devices → Simagic Haptic Pedals**, not under ShakeIt Bass Shakers. Close SimHub (exit it from the tray icon) and run:
-
-```
-powershell -ExecutionPolicy Bypass -File tools\Install-SimagicEffect.ps1
-```
-
-The script edits the profile the device uses for iRacing. RaceRoom has no profile of its own, so SimHub falls back to the first profile (normally *Default profile*, the same one). It backs up `settings.json` first, then:
-- removes any earlier BrakeCue effects,
+These are set up under **Devices → Simagic Haptic Pedals**, not under ShakeIt Bass Shakers. The installer does it while SimHub is closed (SimHub rewrites the device file on exit), in every profile iRacing and RaceRoom use. RaceRoom has no profile of its own, so SimHub falls back to the active one. For each device it backs up `settings.json`, then:
+- removes any earlier BrakeCue effects, keeping the gain you gave the last one,
 - adds one Custom effect on the brake channel (1) with *Force frequencies* and *Always execute* on, using the two formulas above,
 - takes every other enabled effect off the brake channel. An effect that only drove the brake, such as the stock ABS or wheel-lock effect, is switched off; BrakeCue's thump already fires on ABS.
 
-Options: `-ProfileName`, `-BrakeChannel`, `-Gain`, `-KeepOtherBrakeEffects`, `-DryRun`.
+The edited file is checked before and after it is written, and the backup is restored if either check fails. What was taken off the brake goes into `PluginsData\Common\BrakeCue\setup-journal.json`, so uninstalling restores exactly that. The plugin reads the device files at start and shows on its *Status* card whether the setup is still right. If an effect was put back on the brake, or the BrakeCue effect was changed, *Repair and restart SimHub* fixes it.
 
 Start SimHub, open the BrakeCue settings page and press **Test approach**, **Test ease off** and **Test thump**. They work outside a game too. Simagic pedals only play **10–50 Hz**, so the defaults are a 50 Hz buzz and an 18 Hz thump. Change them under *Haptic output*. The device's own global gain also scales everything.
 
@@ -124,6 +126,8 @@ The cue is always silent in the pit lane and below *Silent below* (8 m/s ≈ 29 
 Start at low strength. Test in a car you know well, then raise the strength until the buzz is clearly noticeable but not tiring. If you want to build the shaping yourself, `Closeness`, `CueIntensity` and `OverLimit` are still published.
 
 ## Settings page
+
+The top of the page is for everyone: *Status* (pedal setup, with *Repair*), *Help improve BrakeCue* (telemetry), *Feel* (strengths, test buttons, the ease-off cue), and *Live* (closeness, cue, over-limit, and how much of the limit has been learned this session). Everything below is under *Advanced*:
 
 - **Haptic output**: *Test approach* (slow pulses sweeping into the steady buzz), *Test ease off* and *Test thump*, plus the frequency and strength of buzz and thump and the *Silent below* speed.
 - **Live**: game, car, decel channel in use, `Closeness`, `CueIntensity` and OverLimit bars, plus every internal value including the current signal and grip.
@@ -142,6 +146,7 @@ dotnet build src/BrakeCue.Plugin -c Release
 
 - SimHub's assemblies are referenced from `C:\Program Files (x86)\SimHub\`. If SimHub is installed elsewhere, pass `-p:SimHubDir="D:\path\to\SimHub\"` (keep the trailing backslash).
 - After a successful build, `BrakeCue.dll` is copied into the SimHub folder. Disable this with `-p:DeployToSimHub=false`. Restart SimHub and enable the plugin when it asks.
+- `powershell -File tools\Build-Release.ps1` runs the tests and builds `dist\BrakeCueSetup-<version>.exe`, the installer with the plugin embedded. The version is set in `Directory.Build.props`.
 - The core logic (`src/BrakeCue.Core`) has no SimHub dependency and is compiled into the plugin DLL. Its tests run on any OS:
 
 ```
@@ -150,9 +155,32 @@ dotnet test tests/BrakeCue.Core.Tests
 
 The tests drive the engine with a synthetic car model that has downforce, a saturating tyre, and ABS or lockup. They cover zone detection, gain-based closeness, ABS / lockup / hold, the layer-4 fallback, learned limits that fall with speed, the trail layer and ease-off cue, following a dry → wet → dry grip change within a few zones, one odd zone not deciding the limit, the signal rhythms and lead time, the pit and standstill safety, accelerometer calibration, outlier rejection, settings migration, and persistence.
 
+## Telemetry
+
+Opt-in. After each session the recording below, plus sim, car, track, versions, changed settings and errors, is gzipped into `PluginsData\Common\BrakeCue\Outbox` and uploaded in the background to a Cloudflare Worker (`telemetry/`), which stores it in R2 (EU). [TELEMETRY.md](TELEMETRY.md) is the user-facing description. The action `BrakeCue.FlagZone`, mapped to a button, marks a zone that felt wrong (`flags.csv`), so the cases to look at first come labelled.
+
+Deploying the Worker (once):
+
+```
+cd telemetry
+npx wrangler r2 bucket create brakecue-telemetry --jurisdiction eu
+npx wrangler secret put ADMIN_TOKEN
+npx wrangler deploy
+```
+
+If the deployed URL differs from `Telemetry.DefaultEndpoint`, change it there and in `tools/Pull-Telemetry.ps1`. Set `BRAKECUE_TELEMETRY_URL` to point a development SimHub at another Worker. `node telemetry/test.mjs` tests the Worker.
+
+Pulling it down for analysis gives one recording folder per session, so the replay tool runs on users' driving as it does on yours:
+
+```
+$env:BRAKECUE_ADMIN_TOKEN = '...'
+powershell -File tools\Pull-Telemetry.ps1 -OutDir D:\brakecue-telemetry
+dotnet run --project tools/BrakeCue.Replay -- "D:\brakecue-telemetry\<install>\<session>"
+```
+
 ## Recordings
 
-With *Record every braking zone* on (the default), each session gets a folder in `SimHub\PluginsData\Common\BrakeCue\Recordings\` named after its start time and session:
+With *Keep a recording of every braking zone* on (the default), each session gets a folder in `SimHub\PluginsData\Common\BrakeCue\Recordings\` named after its start time and session:
 
 - `samples.csv`: every tick of every zone: time into the zone, pedal, speed, decel, the sim's ABS flag, OverLimit, closeness and predicted closeness, the signal and haptic level, the band and the learned limit / limit pedal at that moment.
 - `zones.csv`: one line per zone: start, duration, entry and exit speed, max pedal, peak decel, time in ABS, score, whether it was learned from and why not, and the grip factor.
@@ -189,9 +217,12 @@ Adding a sim means one `ISimTelemetry` adapter in `src/BrakeCue.Plugin`.
 ## Project layout
 
 ```
-src/BrakeCue.Core/     sim-independent engine: zones, layers, limit model, learner, JSON store
-src/BrakeCue.Plugin/   SimHub plugin (net48): sim adapters (iRacing, RaceRoom), properties, WPF settings page
-tests/                 xunit tests with a synthetic car model
+src/BrakeCue.Core/     sim-independent engine: zones, layers, limit model, learner, JSON store, device setup
+src/BrakeCue.Plugin/   SimHub plugin (net48): sim adapters, properties, settings page, setup check, telemetry
+src/BrakeCue.Setup/    BrakeCueSetup.exe (net48, WPF): install, repair, uninstall; embeds the plugin
+telemetry/             Cloudflare Worker that receives telemetry into R2
+tests/                 xunit tests with a synthetic car model and a real Simagic device file
+tools/                 replay, telemetry pull, release build
 ```
 
 ## Not in v1

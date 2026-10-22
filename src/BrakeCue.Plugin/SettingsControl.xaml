@@ -28,10 +28,45 @@
                 </StackPanel>
             </GroupBox>
 
+            <GroupBox Header="Help improve BrakeCue" Style="{StaticResource Section}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap"
+                               Text="BrakeCue can send its braking-zone recordings after each session (pedal, speed, deceleration and ABS per tick, plus sim, car, track and settings) so the cue gets better without you reporting anything. No name and no sim account: only a random install id. TELEMETRY.md lists exactly what is sent." />
+                    <StackPanel x:Name="ConsentAsk" Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Yes, send my braking telemetry" Padding="10,2" Click="OnConsentYes" />
+                        <Button Content="No thanks" Padding="10,2" Margin="8,0,0,0" Click="OnConsentNo" />
+                    </StackPanel>
+                    <StackPanel x:Name="ConsentAnswered" Margin="0,8,0,0">
+                        <CheckBox x:Name="TelemetryBox" Content="Send braking telemetry" Click="OnTelemetryToggled" />
+                        <TextBlock x:Name="TelemetryStatus" Style="{StaticResource Hint}" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Delete my data" Padding="10,2" Click="OnDeleteMyData" />
+                            <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                       Text="Map BrakeCue.FlagZone to a button to mark a braking zone that felt wrong." />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Feel" Style="{StaticResource Section}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="Pressing: pulses that speed up, then a steady buzz at the limit. Releasing: a double pulse means ease off. Any time: a low thump means past the limit. The test buttons work outside a game too." />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Test approach" Padding="10,2" Click="OnTestApproach" />
+                        <Button Content="Test ease off" Padding="10,2" Margin="8,0,0,0" Click="OnTestEaseOff" />
+                        <Button Content="Test thump" Padding="10,2" Margin="8,0,0,0" Click="OnTestThump" />
+                    </StackPanel>
+                    <StackPanel x:Name="FeelPanel" />
+                    <CheckBox x:Name="TrailCueBox" Content="Ease-off cue while releasing (double pulse)" Margin="0,6,0,0" />
+                </StackPanel>
+            </GroupBox>
+
             <GroupBox Header="Live" Style="{StaticResource Section}">
                 <StackPanel>
-                    <TextBlock x:Name="LiveHeader" FontWeight="SemiBold" />
-                    <Grid Margin="0,8,0,0">
+                    <TextBlock x:Name="LiveHeader" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock x:Name="LearningText" Style="{StaticResource Hint}" />
+                    <Grid Margin="0,4,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="110" />
                             <ColumnDefinition Width="*" />
@@ -54,71 +89,75 @@
                         <Border x:Name="OverLimitLamp" Grid.Row="2" Grid.Column="1" Width="60" Height="16"
                                 HorizontalAlignment="Left" CornerRadius="3" Background="#40808080" />
                     </Grid>
-                    <TextBlock x:Name="LiveDetails" Margin="0,8,0,0" FontFamily="Consolas" TextWrapping="Wrap" />
                 </StackPanel>
             </GroupBox>
 
-            <GroupBox Header="Haptic output" Style="{StaticResource Section}">
-                <StackPanel>
+            <Expander Header="Advanced" Margin="0,0,0,12">
+                <StackPanel Margin="0,8,0,0">
                     <TextBlock Style="{StaticResource Hint}"
-                               Text="Three signals, told apart by rhythm. Pressing: pulses that speed up, then a steady buzz at the limit. Releasing: a double pulse means ease off. Any time: a low thump means past the limit. One SimHub Custom effect plays them all: strength [BrakeCue.HapticLevel], frequency [BrakeCue.HapticFrequency] with Force frequencies on (tools\Install-SimagicEffect.ps1 sets this up). Simagic pedals play 10..50 Hz." />
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <Button Content="Test approach" Padding="10,2" Click="OnTestApproach" />
-                        <Button Content="Test ease off" Padding="10,2" Margin="8,0,0,0" Click="OnTestEaseOff" />
-                        <Button Content="Test thump" Padding="10,2" Margin="8,0,0,0" Click="OnTestThump" />
-                    </StackPanel>
-                    <StackPanel x:Name="HapticPanel" />
-                </StackPanel>
-            </GroupBox>
+                               Text="The defaults are tuned from recorded driving. Changing these is rarely needed, and settings you change are included in telemetry so feedback can be read against them." />
 
-            <GroupBox Header="Cue shaping" Style="{StaticResource Section}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Hint}"
-                               Text="When the cue speaks, in Closeness (0..1, 1 = at the limit). These are a matter of feel and are not learned; the limit itself is." />
-                    <CheckBox x:Name="TrailCueBox" Content="Ease-off cue while releasing (double pulse)" Margin="0,0,0,6" />
-                    <StackPanel x:Name="CuePanel" />
-                </StackPanel>
-            </GroupBox>
+                    <GroupBox Header="Internals" Style="{StaticResource Section}">
+                        <TextBlock x:Name="LiveDetails" FontFamily="Consolas" TextWrapping="Wrap" />
+                    </GroupBox>
 
-            <GroupBox Header="Learning" Style="{StaticResource Section}">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Hint}"
-                               Text="Every session (sim, car, track or session change) starts from scratch and learns the limit within a few corners. A car-wide grip factor follows rain, a drying line or cold tyres." />
-                    <CheckBox x:Name="LearningEnabledBox" Content="Learn from telemetry" Margin="0,0,0,6" />
-                    <CheckBox x:Name="RecordZonesBox" Content="Record every braking zone (PluginsData\Common\BrakeCue\Recordings)" Margin="0,0,0,6" />
-                    <StackPanel x:Name="LearningPanel" />
-                </StackPanel>
-            </GroupBox>
+                    <GroupBox Header="Haptic output" Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="One SimHub Custom effect plays everything: strength [BrakeCue.HapticLevel], frequency [BrakeCue.HapticFrequency] with Force frequencies on. The installer sets this up on Simagic pedals, which play 10..50 Hz." />
+                            <StackPanel x:Name="HapticPanel" />
+                        </StackPanel>
+                    </GroupBox>
 
-            <GroupBox Header="Detection and smoothing" Style="{StaticResource Section}">
-                <StackPanel x:Name="DetectionPanel" />
-            </GroupBox>
+                    <GroupBox Header="Cue shaping" Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="When the cue speaks, in Closeness (0..1, 1 = at the limit). These are a matter of feel and are not learned; the limit itself is." />
+                            <StackPanel x:Name="CuePanel" />
+                        </StackPanel>
+                    </GroupBox>
 
-            <GroupBox Header="Learned data (this session for the active car, last session for others)" Style="{StaticResource Section}">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <TextBlock Text="Car" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox x:Name="CarBox" MinWidth="260" SelectionChanged="OnCarSelected" />
-                        <Button Content="Refresh" Margin="8,0,0,0" Padding="10,2" Click="OnRefreshCars" />
-                    </StackPanel>
-                    <TextBlock x:Name="CarSummary" Style="{StaticResource Hint}" />
-                    <DataGrid x:Name="BandGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              SelectionMode="Single" HeadersVisibility="Column" MaxHeight="320">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Band (km/h)" Binding="{Binding Band}" />
-                            <DataGridTextColumn Header="Zones" Binding="{Binding Samples}" />
-                            <DataGridTextColumn Header="Peak decel (m/s²)" Binding="{Binding PeakDecel, StringFormat=F2}" />
-                            <DataGridTextColumn Header="ABS/lock decel" Binding="{Binding LimitDecel, StringFormat=F2}" />
-                            <DataGridTextColumn Header="ABS/lock brake" Binding="{Binding LimitBrake, StringFormat=P0}" />
-                            <DataGridTextColumn Header="Limit events" Binding="{Binding LimitSamples}" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                        <Button Content="Reset selected band" Padding="10,2" Click="OnResetBand" />
-                        <Button Content="Reset car" Padding="10,2" Margin="8,0,0,0" Click="OnResetCar" />
-                    </StackPanel>
+                    <GroupBox Header="Learning" Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="Every session (sim, car, track or session change) starts from scratch and learns the limit within a few corners. A car-wide grip factor follows rain, a drying line or cold tyres." />
+                            <CheckBox x:Name="LearningEnabledBox" Content="Learn from telemetry" Margin="0,0,0,6" />
+                            <CheckBox x:Name="RecordZonesBox" Content="Keep a recording of every braking zone (PluginsData\Common\BrakeCue\Recordings)" Margin="0,0,0,6" />
+                            <StackPanel x:Name="LearningPanel" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Header="Detection and smoothing" Style="{StaticResource Section}">
+                        <StackPanel x:Name="DetectionPanel" />
+                    </GroupBox>
+
+                    <GroupBox Header="Learned data (this session for the active car, last session for others)" Style="{StaticResource Section}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Car" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox x:Name="CarBox" MinWidth="260" SelectionChanged="OnCarSelected" />
+                                <Button Content="Refresh" Margin="8,0,0,0" Padding="10,2" Click="OnRefreshCars" />
+                            </StackPanel>
+                            <TextBlock x:Name="CarSummary" Style="{StaticResource Hint}" />
+                            <DataGrid x:Name="BandGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                      SelectionMode="Single" HeadersVisibility="Column" MaxHeight="320">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Band (km/h)" Binding="{Binding Band}" />
+                                    <DataGridTextColumn Header="Zones" Binding="{Binding Samples}" />
+                                    <DataGridTextColumn Header="Peak decel (m/s²)" Binding="{Binding PeakDecel, StringFormat=F2}" />
+                                    <DataGridTextColumn Header="ABS/lock decel" Binding="{Binding LimitDecel, StringFormat=F2}" />
+                                    <DataGridTextColumn Header="ABS/lock brake" Binding="{Binding LimitBrake, StringFormat=P0}" />
+                                    <DataGridTextColumn Header="Limit events" Binding="{Binding LimitSamples}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <Button Content="Reset selected band" Padding="10,2" Click="OnResetBand" />
+                                <Button Content="Reset car" Padding="10,2" Margin="8,0,0,0" Click="OnResetCar" />
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
-            </GroupBox>
+            </Expander>
 
         </StackPanel>
     </ScrollViewer>

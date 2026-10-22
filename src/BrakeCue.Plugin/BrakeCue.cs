@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using Microsoft.Win32;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -40,6 +43,11 @@ namespace BrakeCuePlugin
         private CueSignal _testSignal;
         private readonly ErrorTracker _errors = new ErrorTracker();
         private volatile bool _muted;
+        private Telemetry _telemetry;
+        private bool _gameWasRunning;
+        private int _flags;
+        private Dictionary<string, object> _sessionInfo;
+        private DateTime _sessionStartUtc;
 
         public BrakeCueSettings Settings { get; private set; }
 
@@ -63,6 +71,8 @@ namespace BrakeCuePlugin
         /// <summary>True after a burst of errors: the cue is silent until the next session.</summary>
         internal bool Muted => _muted;
 
+        internal Telemetry Telemetry => _telemetry;
+
         /// <summary>Raised (on a worker thread) when a setup check finishes.</summary>
         internal event Action HealthChanged;
 
@@ -77,10 +87,12 @@ namespace BrakeCuePlugin
             _store = new ProfileStore(Path.Combine(BrakeCueFolder(), "Cars"));
             _engine = new CueEngine(Settings);
             _recorder = new ZoneRecorder(Path.Combine(BrakeCueFolder(), "Recordings"));
+            _telemetry = new Telemetry(BrakeCueFolder());
+            _telemetry.Start();
             _engine.ZoneFinished += r =>
             {
                 if (r.Learned) _dirty = true;
-                if (Settings.RecordZones) _recorder.Add(r, _engine.Profile?.Grip ?? 1.0);
+                if (Recording) _recorder.Add(r, _engine.Profile?.Grip ?? 1.0);
             };
 
             var st = _engine.State;
@@ -110,6 +122,7 @@ namespace BrakeCuePlugin
 
             this.AttachDelegate("SetupOk", () => Health?.Ok ?? true);
             this.AttachDelegate("Muted", () => _muted);
+            this.AttachDelegate("FlaggedZones", () => _flags);
 
             // The one pair the SimHub effect reads; a running test overrides the engine.
             this.AttachDelegate("HapticLevel", () => TestActive ? _testPattern.Level : _muted ? 0 : st.HapticLevel);
@@ -120,6 +133,8 @@ namespace BrakeCuePlugin
             this.AddAction("TestApproach", (pm, name) => StartTest(CueSignal.Approach));
             this.AddAction("TestEaseOff", (pm, name) => StartTest(CueSignal.EaseOff));
             this.AddAction("TestThump", (pm, name) => StartTest(CueSignal.OverLimit));
+            // Map to a button: "that felt wrong". Marks the zone for telemetry, no typing needed.
+            this.AddAction("FlagZone", (pm, name) => FlagZone());
 
             CheckSetup();
         }
@@ -137,6 +152,19 @@ namespace BrakeCuePlugin
         }
 
         private bool TestActive => _clock.Elapsed < _testUntil;
+
+        /// <summary>Zones are recorded when the user wants the files, or for telemetry.</summary>
+        private bool Recording => Settings.RecordZones || _telemetry.Enabled;
+
+        private void FlagZone()
+        {
+            if (_sessionKey == null) return;
+            bool inZone;
+            lock (_engine.SyncRoot) inZone = _engine.State.InZone;
+            _recorder.Flag(inZone, (DateTime.UtcNow - _sessionStartUtc).TotalSeconds);
+            _flags++;
+            SimHub.Logging.Current.Info("BrakeCue: zone flagged by the driver");
+        }
 
         /// <summary>
         /// Plays one signal on the pedal, in or out of a game, through the same pattern code as on
@@ -179,6 +207,16 @@ namespace BrakeCuePlugin
             if (TestActive) RenderTest();
 
             CurrentGame = data.GameName ?? "";
+
+            // The sim closed: send what was recorded and keep recording into a new folder should the
+            // same session carry on.
+            if (_gameWasRunning && !data.GameRunning && _sessionKey != null)
+            {
+                SubmitSession();
+                _recorder.StartSession(_sessionKey);
+            }
+            _gameWasRunning = data.GameRunning;
+
             var sim = FindSim(CurrentGame);
             if (sim != null) _sim = sim; // keep the last one for the settings page between sessions
             TelemetrySample sample = null;
@@ -201,7 +239,7 @@ namespace BrakeCuePlugin
             string car = sim.CarKey(data.NewData);
             string session = sim.SessionKey(pluginManager, data.NewData, car);
             if (!string.Equals(session, _sessionKey, StringComparison.Ordinal))
-                StartSession(car, session);
+                StartSession(car, session, sim, data.NewData);
 
             lock (_engine.SyncRoot)
             {
@@ -214,6 +252,8 @@ namespace BrakeCuePlugin
 
         public void End(PluginManager pluginManager)
         {
+            if (_sessionKey != null) SubmitSession().Wait(TimeSpan.FromSeconds(5));
+            _telemetry.Dispose();
             this.SaveCommonSettings(SettingsName, Settings);
             FlushSave();
             _recorder.Flush();
@@ -286,9 +326,10 @@ namespace BrakeCuePlugin
         /// reliable guide; the engine relearns within a few corners. The previous session's data
         /// stays on disk as a record, but is never loaded back.
         /// </summary>
-        private void StartSession(string car, string session)
+        private void StartSession(string car, string session, ISimTelemetry sim, StatusDataBase d)
         {
             FlushSave();
+            if (_sessionKey != null) SubmitSession();
             CarProfile profile = string.IsNullOrEmpty(car) ? null : new CarProfile(car, Settings.SpeedBandWidthKmh);
             lock (_engine.SyncRoot) _engine.SetProfile(profile);
             _carId = car;
@@ -296,8 +337,61 @@ namespace BrakeCuePlugin
             _recorder.StartSession(session);
             _dirty = false;
             _muted = false;
+            _flags = 0;
+            _sessionStartUtc = DateTime.UtcNow;
+            // Only what identifies the car and track, never the sim's session or subsession ids.
+            _sessionInfo = new Dictionary<string, object>
+            {
+                ["sim"] = sim.GameName,
+                ["car"] = car,
+                ["car_name"] = d.CarModel,
+                ["track"] = d.TrackIdWithConfig ?? d.TrackId,
+                ["session_type"] = d.SessionTypeName,
+            };
             SimHub.Logging.Current.Info("BrakeCue: new session, learning from scratch: " + session);
             CarChanged?.Invoke();
+        }
+
+        /// <summary>Closes the session's recording and, with consent, queues it for upload.</summary>
+        private Task SubmitSession()
+        {
+            var recording = _recorder.FinishSession();
+            if (!_telemetry.Enabled) return recording;
+
+            var meta = new Dictionary<string, object>(_sessionInfo ?? new Dictionary<string, object>())
+            {
+                ["started_utc"] = _sessionStartUtc.ToString("o"),
+                ["ended_utc"] = DateTime.UtcNow.ToString("o"),
+                ["brakecue"] = typeof(BrakeCue).Assembly.GetName().Version.ToString(3),
+                ["simhub"] = Registry.GetValue(@"HKEY_CURRENT_USER\Software\SimHub", "LastInstalledVersion", null) as string,
+                ["os"] = Environment.OSVersion.VersionString,
+                ["decel_channel"] = DecelChannel,
+                ["devices"] = Health?.DeviceTypes,
+                ["setup_ok"] = Health?.Ok,
+                ["settings_changed"] = ChangedSettings(),
+                ["flags"] = _flags,
+                ["muted"] = _muted,
+                ["errors"] = _errors.TakeSession(),
+            };
+            lock (_engine.SyncRoot)
+            {
+                meta["zones_learned"] = _engine.State.ZonesLearned;
+                meta["grip"] = _engine.Profile?.Grip;
+            }
+            return _telemetry.Submit(recording, meta, deleteRecording: !Settings.RecordZones);
+        }
+
+        /// <summary>Settings the user changed from the defaults, so feedback can be read against them.</summary>
+        private Dictionary<string, object> ChangedSettings()
+        {
+            var defaults = new BrakeCueSettings();
+            var result = new Dictionary<string, object>();
+            foreach (var p in typeof(BrakeCueSettings).GetProperties().Where(x => x.CanRead && x.CanWrite))
+            {
+                object v = p.GetValue(Settings);
+                if (!Equals(v, p.GetValue(defaults))) result[p.Name] = v;
+            }
+            return result;
         }
 
         private void FlushSave()

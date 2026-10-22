@@ -1,0 +1,12 @@
+name = "brakecue-telemetry"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+# Created with: npx wrangler r2 bucket create brakecue-telemetry --jurisdiction eu
+# EU jurisdiction keeps the data in the EU.
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "brakecue-telemetry"
+jurisdiction = "eu"
+
+# ADMIN_TOKEN is a secret: npx wrangler secret put ADMIN_TOKEN

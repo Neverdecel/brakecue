@@ -6,3 +6,4 @@ obj/
 TestResults/
 # SimHub cache written when it is started from this folder
 PluginsData/
+dist/

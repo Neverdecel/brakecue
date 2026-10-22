@@ -77,6 +77,43 @@ namespace BrakeCuePlugin
             }, TaskScheduler.Default);
         }
 
+        /// <summary>
+        /// Ends the session's recording. The task completes once its files are written, with the
+        /// folder, or null when no zone was recorded.
+        /// </summary>
+        public Task<string> FinishSession()
+        {
+            string dir = _dir;
+            int zones = _zone;
+            _dir = null;
+            return _write.ContinueWith(_ => zones > 0 && !_failed ? dir : null, TaskScheduler.Default);
+        }
+
+        /// <summary>
+        /// Marks a zone the driver says felt wrong: the one in progress, or the last one when off the
+        /// brake. Telemetry uses these to find the cases to fix first.
+        /// </summary>
+        public void Flag(bool inZone, double sessionTime)
+        {
+            string dir = _dir;
+            if (dir == null) return;
+            int zone = inZone ? _zone + 1 : _zone;
+            if (zone == 0) return;
+            string line = zone + "," + F(sessionTime, 2) + "," + (inZone ? 1 : 0) + Environment.NewLine;
+            _write = _write.ContinueWith(_ =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    Append(Path.Combine(dir, "flags.csv"), "zone,t,in_zone", line);
+                }
+                catch (Exception ex)
+                {
+                    SimHub.Logging.Current.Error("BrakeCue: could not record flag: " + ex.Message);
+                }
+            }, TaskScheduler.Default);
+        }
+
         /// <summary>Waits for pending writes, e.g. when SimHub closes.</summary>
         public void Flush()
         {
