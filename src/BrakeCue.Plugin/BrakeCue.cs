@@ -23,7 +23,8 @@ namespace BrakeCuePlugin
         private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(30);
 
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private readonly IRacingTelemetry _iracing = new IRacingTelemetry();
+        private readonly ISimTelemetry[] _sims = { new IRacingTelemetry(), new RaceRoomTelemetry() };
+        private ISimTelemetry _sim;
         private CueEngine _engine;
         private ProfileStore _store;
         private string _carId = "";
@@ -48,7 +49,7 @@ namespace BrakeCuePlugin
         internal CueEngine Engine => _engine;
         internal ProfileStore Store => _store;
         internal string CurrentCarId => _carId;
-        internal string DecelChannel => _iracing.DecelChannel;
+        internal string DecelChannel => _sim?.DecelChannel ?? "none";
         internal string CurrentGame { get; private set; } = "";
 
         /// <summary>Raised (on SimHub's data thread) when the active car changes.</summary>
@@ -125,9 +126,13 @@ namespace BrakeCuePlugin
         {
             if (TestActive) RenderTest();
 
-            bool running = data.GameRunning && !data.GamePaused && data.NewData != null
-                && string.Equals(data.GameName, IRacingTelemetry.GameName, StringComparison.OrdinalIgnoreCase);
             CurrentGame = data.GameName ?? "";
+            var sim = FindSim(CurrentGame);
+            if (sim != null) _sim = sim; // keep the last one for the settings page between sessions
+            TelemetrySample sample = null;
+            if (sim != null && data.GameRunning && !data.GamePaused && data.NewData != null)
+                sample = sim.Read(pluginManager, data.NewData, _clock.Elapsed.TotalSeconds);
+            bool running = sample != null;
 
             if (!running)
             {
@@ -141,12 +146,11 @@ namespace BrakeCuePlugin
             }
             _wasRunning = true;
 
-            string car = IRacingTelemetry.CarKey(data.NewData);
-            string session = IRacingTelemetry.SessionKey(pluginManager, data.NewData, car);
+            string car = sim.CarKey(data.NewData);
+            string session = sim.SessionKey(pluginManager, data.NewData, car);
             if (!string.Equals(session, _sessionKey, StringComparison.Ordinal))
                 StartSession(car, session);
 
-            var sample = _iracing.Read(pluginManager, data.NewData, _clock.Elapsed.TotalSeconds);
             lock (_engine.SyncRoot)
             {
                 _engine.Settings = Settings;
@@ -214,6 +218,13 @@ namespace BrakeCuePlugin
         internal CueState SnapshotState()
         {
             lock (_engine.SyncRoot) return _engine.State.Clone();
+        }
+
+        private ISimTelemetry FindSim(string gameName)
+        {
+            foreach (var s in _sims)
+                if (string.Equals(s.GameName, gameName, StringComparison.OrdinalIgnoreCase)) return s;
+            return null;
         }
 
         /// <summary>

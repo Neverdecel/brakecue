@@ -12,9 +12,9 @@ namespace BrakeCuePlugin
     /// <c>DataCorePlugin.GameRawData.Telemetry.*</c>; going through property names keeps the
     /// plugin independent of the iRacing reader assembly's internal types.
     /// </summary>
-    internal sealed class IRacingTelemetry
+    internal sealed class IRacingTelemetry : ISimTelemetry
     {
-        public const string GameName = "IRacing";
+        public string GameName => "IRacing";
 
         private const string Raw = "DataCorePlugin.GameRawData.Telemetry.";
 
@@ -105,7 +105,7 @@ namespace BrakeCuePlugin
         }
 
         /// <summary>Stable per-car key: SimHub's car id (the iRacing car path), else the car model name.</summary>
-        public static string CarKey(StatusDataBase d)
+        public string CarKey(StatusDataBase d)
         {
             if (!string.IsNullOrWhiteSpace(d.CarId)) return d.CarId.Trim();
             if (!string.IsNullOrWhiteSpace(d.CarModel)) return d.CarModel.Trim();
@@ -116,7 +116,7 @@ namespace BrakeCuePlugin
         /// Identifies the session: sim, track, session type and iRacing's session number and id,
         /// plus the car. Any change means a new session, which starts learning from scratch.
         /// </summary>
-        public static string SessionKey(PluginManager pm, StatusDataBase d, string car)
+        public string SessionKey(PluginManager pm, StatusDataBase d, string car)
         {
             return string.Join(" | ", GameName, car, d.TrackId, d.SessionTypeName,
                 GetDouble(pm, Raw + "SessionUniqueID"), GetDouble(pm, Raw + "SessionNum"));

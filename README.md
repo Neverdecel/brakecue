@@ -2,7 +2,7 @@
 
 Perception-tuned brake haptics for SimHub. BrakeCue sends a haptic cue to the brake pedal that tells you **how close you are to the grip limit**. It is tuned for how people feel vibration rather than for realism. It learns the braking limit from telemetry, per speed band, fresh in every session, and adapts within a few corners as grip changes.
 
-v1 supports **iRacing** only. BrakeCue is a native C# SimHub plugin: it outputs SimHub properties that drive one haptic effect on your brake pedal (Simagic haptic pedals or a transducer), and it has its own settings page.
+Supports **iRacing** and **RaceRoom**. BrakeCue is a native C# SimHub plugin: it outputs SimHub properties that drive one haptic effect on your brake pedal (Simagic haptic pedals or a transducer), and it has its own settings page.
 
 ## Design rules
 
@@ -28,8 +28,8 @@ Every layer produces the same output: `Closeness` (0..1) plus `OverLimit`. The f
 |---|-------|--------|
 | 1 | Direct tyre slip ratio | later (ACC, LMU) |
 | 2 | Slip from wheel speed vs ground speed | later |
-| 3 | **Deceleration gain**: extra decel per extra brake input. When it flattens, you are at the limit. | **iRacing primary** |
-| 4 | ABS-active flag, or brake input against a threshold | iRacing over-limit marker; full fallback when there is no decel channel |
+| 3 | **Deceleration gain**: extra decel per extra brake input. When it flattens, you are at the limit. | **primary** (iRacing, RaceRoom) |
+| 4 | ABS-active flag, or brake input against a threshold | over-limit marker; full fallback when there is no decel channel |
 
 ### Braking zones
 - A zone starts when brake > 5 % and speed > 8 m/s, and ends when the brake is released (< 2 %).
@@ -47,7 +47,7 @@ The learned limit is interpolated between band centres. Once a band has at least
 **Trail-braking layer**: while you hold or release the pedal, the pedal position is compared with the learned lock-up pedal at the current speed. Downforce drops as you slow down, so a pedal position that was fine at 200 km/h can be too much at 80. This raises `Closeness` towards 1 **before** the lockup happens, and while releasing it triggers the *ease off* double pulse.
 
 ### Self-learning
-- **Every session starts from scratch**: a change of sim, car, track, session type or iRacing session. Until a speed band has *Min zones per band* (3) zones, the gain-based closeness carries the cue on its own; it needs no history.
+- **Every session starts from scratch**: a change of sim, car, track, session type or session number. Until a speed band has *Min zones per band* (3) zones, the gain-based closeness carries the cue on its own; it needs no history.
 - Each band keeps its last *Learning window* (6) zones. The learned peak is the best of those but one, so a single spike is never the limit, and the ABS / lockup decel and pedal are the median of the recent onsets. Both follow changing grip within a few zones, in either direction.
 - **Grip factor**: high-speed bands see only one or two zones a lap, so one car-wide factor rescales every band at once. Only zones that show the limit count as evidence: ABS / lockup at a different decel than learned, or more clean decel than any recent zone. Light braking proves nothing. It moves once two of the last three such zones agree on a change of more than 8 %. In simulation it follows dry → wet in about 4–7 zones and wet → dry in about 3.
 - These zones are **not** learned from: pit lane, yellow flags, off-track, spins (yaw rate), contact (implausible decel), replays, telemetry gaps, and zones shorter than 0.4 s.
@@ -100,7 +100,7 @@ These are set up under **Devices → Simagic Haptic Pedals**, not under ShakeIt 
 powershell -ExecutionPolicy Bypass -File tools\Install-SimagicEffect.ps1
 ```
 
-The script edits the profile the device uses for iRacing. It backs up `settings.json` first, then:
+The script edits the profile the device uses for iRacing. RaceRoom has no profile of its own, so SimHub falls back to the first profile (normally *Default profile*, the same one). It backs up `settings.json` first, then:
 - removes any earlier BrakeCue effects,
 - adds one Custom effect on the brake channel (1) with *Force frequencies* and *Always execute* on, using the two formulas above,
 - takes every other enabled effect off the brake channel. An effect that only drove the brake, such as the stock ABS or wheel-lock effect, is switched off; BrakeCue's thump already fires on ABS.
@@ -146,25 +146,33 @@ dotnet build src/BrakeCue.Plugin -c Release
 dotnet test tests/BrakeCue.Core.Tests
 ```
 
-The tests drive the engine with a synthetic car model that has downforce, a saturating tyre, and ABS or lockup. They cover zone detection, gain-based closeness, ABS / lockup / hold, the layer-4 fallback, learned limits that fall with speed, the trail layer and ease-off cue, following a dry → wet → dry grip change within a few zones, one odd zone not deciding the limit, the signal rhythms and lead time, the pit and standstill safety, outlier rejection, settings migration, and persistence.
+The tests drive the engine with a synthetic car model that has downforce, a saturating tyre, and ABS or lockup. They cover zone detection, gain-based closeness, ABS / lockup / hold, the layer-4 fallback, learned limits that fall with speed, the trail layer and ease-off cue, following a dry → wet → dry grip change within a few zones, one odd zone not deciding the limit, the signal rhythms and lead time, the pit and standstill safety, accelerometer calibration, outlier rejection, settings migration, and persistence.
 
-## To verify on a real SimHub install
+## Sim support
 
-These parts were written against SimHub's documented plugin API but have **not** yet been run inside SimHub:
+| | iRacing | RaceRoom |
+|---|---|---|
+| Brake | `Brake` (raw pedal) | `BrakeRaw` |
+| Decel | `LongAccel_ST` (360 Hz, averaged per tick), else `LongAccel` | `LocalAcceleration.Z`, sign and units **calibrated** from the change in speed |
+| ABS active | `BrakeABSactive` | `AidSettings.Abs == 5` (available when the aid is on) |
+| Pit lane / yellow | `OnPitRoad`, `SessionFlags` | SimHub's pit lane and yellow flag |
+| Off track | `PlayerTrackSurface` | not available |
+| Session | track, session type, `SessionUniqueID`, `SessionNum` | track layout, session type, `SessionIteration` |
 
-- **iRacing raw data path**: the plugin reads `DataCorePlugin.GameRawData.Telemetry.{Brake, Speed, LongAccel, LongAccel_ST, BrakeABSactive, YawRate, OnPitRoad, PlayerTrackSurface, SessionFlags, IsReplayPlaying}` through `PluginManager.GetPropertyValue`. Check in SimHub's property browser that these names exist. The settings page shows which decel channel was found.
-- **360 Hz**: SimHub calls `DataUpdate` at up to 60 Hz. When the `LongAccel_ST` array (six 360 Hz sub-samples per tick) is available, the plugin averages it per tick; otherwise it uses the 60 Hz `LongAccel`.
-- **Car identifier**: the plugin uses SimHub's `CarId` (for iRacing this should be the car path), falling back to `CarModel`. Check that it is stable across sessions.
-- **Property prefix**: the plugin class is named `BrakeCue`, so the properties should appear as `BrakeCue.*`.
+iRacing reads go through SimHub properties (`DataCorePlugin.GameRawData.Telemetry.*`). RaceRoom reads SimHub's raw copy of the shared memory (`GetRawDataObject()`) by field name, so the plugin needs none of SimHub's game reader assemblies.
+
+**Accelerometer calibration**: sims differ in axis direction and units, and a wrong sign would turn every stop into "accelerating". RaceRoom's channel is only used once it has been matched against the change in ground speed: 60 ticks of clear braking or acceleration (above 3 m/s², about a second in all), a correlation of at least 0.8, and a slope that is either m/s² or g. Until then the engine runs on the ABS / pedal layer and the settings page shows *calibrating*. The result is written to SimHub's log (`BrakeCue: RaceRoom LocalAcceleration.Z calibrated, factor ...`). It is redone after every SimHub start.
+
+Adding a sim means one `ISimTelemetry` adapter in `src/BrakeCue.Plugin`.
 
 ## Project layout
 
 ```
 src/BrakeCue.Core/     sim-independent engine: zones, layers, limit model, learner, JSON store
-src/BrakeCue.Plugin/   SimHub plugin (net48): iRacing adapter, properties, WPF settings page
+src/BrakeCue.Plugin/   SimHub plugin (net48): sim adapters (iRacing, RaceRoom), properties, WPF settings page
 tests/                 xunit tests with a synthetic car model
 ```
 
 ## Not in v1
 
-Other sims (layers 1–2), Simagic active pedal force-curve control, a native (e.g. Rust) core. C# handles 360 Hz comfortably.
+More sims and the slip layers (1–2), Simagic active pedal force-curve control, a native (e.g. Rust) core. C# handles 360 Hz comfortably.
