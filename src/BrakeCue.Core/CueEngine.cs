@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BrakeCue.Core
 {
@@ -22,8 +23,13 @@ namespace BrakeCue.Core
         private double _lastCloseness = double.NaN;
         private double _lastPredictTime;
         private double _closenessRate;
+        private double _signalSince;
 
         private const double RateSmoothing = 0.3;
+        private const double MaxLead = 0.15;
+        private const double TrailTrendSec = 0.15;
+        private const double RatioFallTolerance = 0.02;
+        private readonly List<KeyValuePair<double, double>> _trail = new List<KeyValuePair<double, double>>();
         private const double ReleaseDrop = 0.05; // pedal this far below the zone's peak = releasing
 
         public CueEngine(BrakeCueSettings settings)
@@ -118,7 +124,7 @@ namespace BrakeCue.Core
             State.Closeness = closeness;
             State.PredictedCloseness = Predict(x.Time, closeness);
             State.CueIntensity = State.OverLimit ? 0 : Shape(State.PredictedCloseness, State.CueOnset, State.CuePeak);
-            State.Signal = PickSignal(x);
+            State.Signal = HoldSignal(PickSignal(x), x.Time);
             _pattern.Render(State.Signal, State.CueIntensity, x.Time, _s);
             State.HapticLevel = _pattern.Level;
             State.HapticFrequency = _pattern.Frequency;
@@ -141,14 +147,14 @@ namespace BrakeCue.Core
             });
         }
 
-        /// <summary>Layer 3: decel gain, blended with the learned limit, plus the trail-braking layer.</summary>
+        /// <summary>Layer 3: decel gain, blended with the learned limit.</summary>
         private double DecelGainLayer(TelemetrySample x, double speedMs, out bool overLimit)
         {
             State.Source = SignalSource.DecelGain;
             double decel = -x.LongAccel.Value;
             State.Decel = decel;
 
-            bool lockup = _zone.UpdateDecel(x.Time, x.Brake, decel, x.AbsActive);
+            bool lockup = _zone.UpdateDecel(x.Time, x.Brake, decel, x.AbsActive, x.AbsAvailable);
             overLimit = x.AbsActive || lockup;
 
             State.DecelGain = _zone.Gain;
@@ -161,21 +167,10 @@ namespace BrakeCue.Core
                 closeness = (1 - State.LearnedWeight) * closeness + State.LearnedWeight * learned;
             }
 
-            closeness = Math.Max(closeness, TrailLayer(x));
+            // Pedal against the learned ABS pedal at this speed. It only drives "ease off" while
+            // releasing; mixing it into Closeness made Closeness jump with every pedal wobble.
+            State.TrailRatio = State.LearnedLimitBrake > 0 ? x.Brake / State.LearnedLimitBrake : 0;
             return Clamp01(closeness);
-        }
-
-        /// <summary>
-        /// Trail-braking layer: while holding or releasing, compare the pedal against the learned
-        /// lockup brake for the current speed. As speed (and downforce) drops, the same pedal
-        /// gets closer to locking, and this raises Closeness before it happens.
-        /// </summary>
-        private double TrailLayer(TelemetrySample x)
-        {
-            State.TrailRatio = 0;
-            if (!_s.TrailLayerEnabled || _zone.BrakeRising || State.LearnedLimitBrake <= 0) return 0;
-            State.TrailRatio = x.Brake / State.LearnedLimitBrake;
-            return State.LearnedWeight * Clamp01(State.TrailRatio);
         }
 
         /// <summary>Layer 4: no decel channel, so the pedal against a threshold, and the ABS flag.</summary>
@@ -237,6 +232,7 @@ namespace BrakeCue.Core
             _muted = false;
             _lastCloseness = double.NaN;
             _closenessRate = 0;
+            _trail.Clear();
             State.PredictedCloseness = 0;
             State.Signal = CueSignal.None;
             _pattern.Reset(_s);
@@ -259,7 +255,9 @@ namespace BrakeCue.Core
             }
             _lastCloseness = closeness;
             _lastPredictTime = time;
-            return Clamp01(closeness + Math.Max(0, _closenessRate) * _s.CueLeadTimeSec);
+            // Capped: on the initial hit Closeness rises several units a second, and an uncapped
+            // look-ahead called "at the limit" while the car was at half of it.
+            return Clamp01(closeness + Math.Min(MaxLead, Math.Max(0, _closenessRate) * _s.CueLeadTimeSec));
         }
 
         /// <summary>
@@ -268,18 +266,37 @@ namespace BrakeCue.Core
         /// the falling grip (ease off). Over the limit wins everywhere. Small hysteresis keeps a value
         /// hovering on a boundary from flicking between two patterns.
         /// </summary>
+        /// <summary>
+        /// A rhythm needs time to be recognised: at 2-8 pulses a second, a pattern that lasts 100 ms
+        /// says nothing and just reads as noise. So a signal plays for at least
+        /// <see cref="BrakeCueSettings.MinSignalSec"/> before it gives way, except to the thump (past
+        /// the limit is always urgent) and to silence when the cue is muted.
+        /// </summary>
+        private CueSignal HoldSignal(CueSignal next, double time)
+        {
+            CueSignal current = State.Signal;
+            if (next != current)
+            {
+                bool held = current != CueSignal.None && time - _signalSince < _s.MinSignalSec;
+                if (held && next != CueSignal.OverLimit && !_muted) return current;
+                _signalSince = time;
+            }
+            return next;
+        }
+
         private CueSignal PickSignal(TelemetrySample x)
         {
             if (_muted) return CueSignal.None;
             if (State.OverLimit) return CueSignal.OverLimit;
 
             bool releasing = x.Brake < Math.Max(_zone.MaxBrake, x.Brake) - ReleaseDrop;
+            if (!releasing) _trail.Clear();
             if (releasing)
             {
                 if (!_s.TrailCueEnabled || State.LearnedLimitBrake <= 0) return CueSignal.None;
                 double ratio = x.Brake / State.LearnedLimitBrake;
                 double enter = State.Signal == CueSignal.EaseOff ? _s.TrailWarnRatio - 0.05 : _s.TrailWarnRatio;
-                return ratio >= enter ? CueSignal.EaseOff : CueSignal.None;
+                return ratio >= enter && !RatioFalling(x.Time, ratio) ? CueSignal.EaseOff : CueSignal.None;
             }
 
             double atLimit = State.Signal == CueSignal.AtLimit ? 0.9 : 1.0;
@@ -297,6 +314,22 @@ namespace BrakeCue.Core
             if (closeness >= peak) return 1;
             double t = (closeness - onset) / (peak - onset);
             return t * t * (3 - 2 * t);
+        }
+
+        /// <summary>
+        /// Whether pedal / limit pedal has been falling over the last <see cref="TrailTrendSec"/>. The
+        /// danger while releasing is holding pedal as speed and grip fall away (the ratio climbs or
+        /// stays); a driver already releasing faster than the grip drops needs no warning.
+        /// Until there is enough history it counts as falling, so the cue never fires on a guess.
+        /// </summary>
+        private bool RatioFalling(double time, double ratio)
+        {
+            _trail.Add(new KeyValuePair<double, double>(time, ratio));
+            // Keep exactly one sample at least the trend window old at the front.
+            while (_trail.Count >= 2 && time - _trail[1].Key >= TrailTrendSec) _trail.RemoveAt(0);
+            var then = _trail[0];
+            if (time - then.Key < TrailTrendSec) return true;
+            return ratio < then.Value - RatioFallTolerance;
         }
 
         private int BandStart(double speedMs)

@@ -42,6 +42,8 @@ namespace BrakeCue.Core
         private bool _lockupLatched;
         private double _lockupBrake;
         private double _lockupRefDecel;
+        private double _dropSince = double.NaN;
+        private double _dropRefDecel;
 
         public BrakingZone(BrakeCueSettings settings, double startTime, double startSpeedMs)
         {
@@ -85,10 +87,14 @@ namespace BrakeCue.Core
             if (string.IsNullOrEmpty(RejectReason)) RejectReason = reason;
         }
 
-        /// <summary>Feeds the decel channel: updates gain and returns true if a lockup is detected.</summary>
-        public bool UpdateDecel(double time, double brake, double decel, bool absActive)
+        /// <summary>
+        /// Feeds the decel channel: updates gain and returns true if a lockup is detected. A car with
+        /// working ABS cannot lock its wheels, so there a decel drop is a bump or kerb, never a lockup.
+        /// </summary>
+        public bool UpdateDecel(double time, double brake, double decel, bool absActive, bool absAvailable)
         {
             UpdateGain(brake, decel);
+            if (absAvailable) return false;
             return UpdateLockup(time, brake, decel, absActive);
         }
 
@@ -167,12 +173,25 @@ namespace BrakeCue.Core
 
             double drop = recentMax - decel;
             bool brakeHeld = brake >= MaxBrakeInWindow() - 0.03;
-            if (brakeHeld && brake >= _s.GainMinBrake && recentMax > 0
-                && drop >= _s.LockupDropMs2 && drop >= _s.LockupDropFraction * recentMax)
+            bool dropping = brakeHeld && brake >= _s.GainMinBrake && recentMax > 0
+                && drop >= _s.LockupDropMs2 && drop >= _s.LockupDropFraction * recentMax;
+            if (!dropping)
+            {
+                _dropSince = double.NaN;
+                return false;
+            }
+
+            // A locked wheel keeps decel down; a bump drops it for a tick or two.
+            if (double.IsNaN(_dropSince))
+            {
+                _dropSince = time;
+                _dropRefDecel = recentMax;
+            }
+            if (time - _dropSince >= _s.LockupConfirmSec)
             {
                 _lockupLatched = true;
                 _lockupBrake = brake;
-                _lockupRefDecel = recentMax;
+                _lockupRefDecel = _dropRefDecel;
             }
             return _lockupLatched;
         }

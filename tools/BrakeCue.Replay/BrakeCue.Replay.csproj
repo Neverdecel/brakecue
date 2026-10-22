@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Replays a BrakeCue recording (samples.csv + zones.csv) through the current engine and prints
+       what the pedal would have said, so changes can be judged on real driving instead of a model. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BrakeCue.Core\BrakeCue.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using BrakeCue.Core;
@@ -173,7 +174,7 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
-        public void TrailLayerWarnsWhenHeldPedalOutgrowsTheFallingLimit()
+        public void TrailRatioSeesHeldPedalOutgrowTheFallingLimit()
         {
             var car = new SimCar();
             var p = new CarProfile("gt3", 40);
@@ -186,14 +187,14 @@ namespace BrakeCue.Core.Tests
             Assert.True(slowLimitPedal > 0, $"slow {slowLimitPedal:F2}");
             Assert.True(fastLimitPedal > slowLimitPedal * 1.05, $"fast {fastLimitPedal:F2} slow {slowLimitPedal:F2}");
 
-            // Holding the pedal that was right at 180 km/h is too much at 100 km/h: the cue should
-            // already be at full closeness, before any ABS / lockup.
+            // Holding the pedal that was right at 180 km/h is too much at 100 km/h. The trail ratio
+            // sees it (it drives "ease off" once releasing); Closeness stays with the decel.
             double t = 2000;
             for (int i = 0; i < 3; i++)
                 e.Update(new TelemetrySample { Time = t + i * 0.02, Brake = fastLimitPedal, SpeedMs = 100 / 3.6, LongAccel = -8, AbsAvailable = true });
             Assert.True(e.State.TrailRatio > 1, $"trail {e.State.TrailRatio:F2}");
             Assert.False(e.State.OverLimit);
-            Assert.True(e.State.Closeness > 0.9, $"closeness {e.State.Closeness:F2}");
+            Assert.InRange(e.State.Closeness, 8 / e.State.LearnedLimit - 0.05, 8 / e.State.LearnedLimit + 0.05);
         }
 
         [Fact]
@@ -211,9 +212,31 @@ namespace BrakeCue.Core.Tests
             double t = 3000;
             double held = slowLimitPedal * 1.02;
             e.Update(new TelemetrySample { Time = t, Brake = held + 0.1, SpeedMs = 180 / 3.6, LongAccel = -12, AbsAvailable = true });
-            for (int i = 1; i <= 3; i++)
+            // Long enough for whatever played before to finish its minimum time.
+            for (int i = 1; i <= 25; i++)
                 e.Update(new TelemetrySample { Time = t + i * 0.02, Brake = held, SpeedMs = 100 / 3.6, LongAccel = -8, AbsAvailable = true });
             Assert.Equal(CueSignal.EaseOff, e.State.Signal);
+        }
+
+        [Fact]
+        public void NoEaseOffWhenAlreadyReleasingFasterThanTheGripFalls()
+        {
+            var car = new SimCar();
+            var p = new CarProfile("gt3", 40);
+            var s = new BrakeCueSettings();
+            var e = Train(car, p, s, 80, i => i % 2 == 0 ? 1.2 : 0.97);
+            double slowLimitPedal = LimitModel.LimitBrake(p, 100 / 3.6, s);
+
+            // Above the limit pedal, but coming off it quickly: the driver is already doing it.
+            double t = 4000, pedal = slowLimitPedal * 1.6;
+            e.Update(new TelemetrySample { Time = t, Brake = pedal + 0.1, SpeedMs = 100 / 3.6, LongAccel = -10, AbsAvailable = true });
+            var signals = new List<CueSignal>();
+            for (int i = 1; i <= 25 && pedal > slowLimitPedal * 1.02; i++, pedal -= 0.01)
+            {
+                e.Update(new TelemetrySample { Time = t + i * 0.02, Brake = pedal, SpeedMs = 100 / 3.6, LongAccel = -8, AbsAvailable = true });
+                signals.Add(e.State.Signal);
+            }
+            Assert.DoesNotContain(CueSignal.EaseOff, signals);
         }
 
         [Fact]
@@ -255,6 +278,11 @@ namespace BrakeCue.Core.Tests
             Assert.Equal(3, old.MinSamplesPerBand);
             Assert.Equal(6, old.FullTrustSamples);
             Assert.Equal(70, old.BuzzStrength);
+            Assert.Equal(0.75, old.CueOnset);
+
+            var tuned = Newtonsoft.Json.JsonConvert.DeserializeObject<BrakeCueSettings>("{\"SettingsVersion\":2,\"CueOnset\":0.6}");
+            tuned.Migrate();
+            Assert.Equal(0.6, tuned.CueOnset);
 
             // Once migrated, the user's own choices stay.
             old.MinSamplesPerBand = 5;

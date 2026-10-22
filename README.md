@@ -16,7 +16,9 @@ Supports **iRacing** and **RaceRoom**. BrakeCue is a native C# SimHub plugin: it
   | Releasing (trail braking) | **double pulse** | too much pedal for this speed: ease off |
   | Any | low **thump** | past the limit (ABS / lockup) |
 
-- The cue looks ahead by your reaction time (0.2 s by default) at the current rate of approach, so it does not arrive late on the initial hit.
+- The cue looks ahead by your reaction time (0.2 s by default) at the current rate of approach, so it does not arrive late on the initial hit. The look-ahead is capped at +0.15 closeness: on the initial hit closeness rises several units a second, and an uncapped look-ahead called "at the limit" at half of it.
+- Every signal plays for at least 0.25 s before it gives way (except to the thump, and to silence when the cue mutes): a rhythm cannot be read from a 100 ms burst.
+- The pulses start at closeness 0.75, i.e. within a quarter of the limit. From 0.5 they ran through most of every stop.
 - Learning is **fast and per session**: like a driver, it relearns grip every time out instead of trusting earlier sessions, since sim, car, track and conditions all change it.
 
 ## How it works
@@ -34,7 +36,7 @@ Every layer produces the same output: `Closeness` (0..1) plus `OverLimit`. The f
 ### Braking zones
 - A zone starts when brake > 5 % and speed > 8 m/s, and ends when the brake is released (< 2 %).
 - While the pedal is rising, the plugin measures the gain `Δdecel / Δbrake` over pedal steps of at least 2 %, smooths it with an EMA, and tracks the zone's peak gain. The gain-based closeness is `1 − gain / peakGain`.
-- **OverLimit** means ABS is active. In cars without ABS, a sudden decel drop while the pedal is held means a lockup, and the lockup stays latched until you come off the pedal or grip returns. OverLimit is held on for at least 120 ms so the thump is long enough to feel. Below the cue speed (default 8 m/s) there is no OverLimit at all, so stopping with the brake held is never counted as a lockup.
+- **OverLimit** means ABS is active. A car with working ABS cannot lock its wheels, so there a decel drop is a bump or kerb and never a lockup. In cars without ABS, a decel drop that lasts at least 50 ms with the pedal held means a lockup, and the lockup stays latched until you come off the pedal or grip returns. OverLimit is held on for at least 120 ms so the thump is long enough to feel. Below the cue speed (default 8 m/s) there is no OverLimit at all, so stopping with the brake held is never counted as a lockup.
 
 ### Speed-banded limit model
 For each car and each 40 km/h band, BrakeCue learns three values:
@@ -44,7 +46,7 @@ For each car and each 40 km/h band, BrakeCue learns three values:
 
 The learned limit is interpolated between band centres. Once a band has at least *Min zones per band* zones, `currentDecel / learnedLimit` is blended in. Its weight grows with the sample count until *Full-trust zones*.
 
-**Trail-braking layer**: while you hold or release the pedal, the pedal position is compared with the learned lock-up pedal at the current speed. Downforce drops as you slow down, so a pedal position that was fine at 200 km/h can be too much at 80. This raises `Closeness` towards 1 **before** the lockup happens, and while releasing it triggers the *ease off* double pulse.
+**Trail ratio**: while you release the pedal, it is compared with the learned ABS / lockup pedal at the current speed. Downforce drops as you slow down, so a pedal position that was fine at 200 km/h can be too much at 80. The *ease off* double pulse plays when the ratio is at least *Ease-off ratio* (0.95) **and has not been falling** over the last 0.15 s: the danger is holding pedal while grip falls away, and a driver already releasing faster than the grip drops needs no warning. The trail ratio never feeds `Closeness`; mixed in, it made Closeness jump with every pedal wobble.
 
 ### Self-learning
 - **Every session starts from scratch**: a change of sim, car, track, session type or session number. Until a speed band has *Min zones per band* (3) zones, the gain-based closeness carries the cue on its own; it needs no history.
@@ -75,7 +77,7 @@ SimHub prefixes them with the plugin name, so they appear as `BrakeCue.<Name>`.
 | `LearnedLimit`, `LearnedLimitBrake` | learned limit decel and lock-up pedal at the current speed (0 = not yet trusted) |
 | `LearnedWeight` | 0..1 weight of the learned limit in `Closeness` |
 | `BandSamples` | zones learned in the current band |
-| `TrailRatio` | pedal / learned lock-up pedal while holding or releasing |
+| `TrailRatio` | pedal / learned lock-up pedal at the current speed (drives *ease off* while releasing) |
 | `CueOnset`, `CuePeak` | thresholds in effect (settings) |
 | `Grip` | car-wide grip factor relative to the start of the session's learning |
 | `ZoneScore`, `ZoneRejectReason` | last zone's score, and why it was not learned from (empty if it was) |
@@ -126,7 +128,7 @@ Start at low strength. Test in a car you know well, then raise the strength unti
 - **Haptic output**: *Test approach* (slow pulses sweeping into the steady buzz), *Test ease off* and *Test thump*, plus the frequency and strength of buzz and thump and the *Silent below* speed.
 - **Live**: game, car, decel channel in use, `Closeness`, `CueIntensity` and OverLimit bars, plus every internal value including the current signal and grip.
 - **Cue shaping**: cue onset and peak, lead time, the ease-off cue on/off and its ratio. These are a matter of feel and are not learned.
-- **Learning**: on/off toggle, trail layer toggle, learning window, minimum zones, full-trust zones, speed band width.
+- **Learning**: learning and recording on/off, learning window, minimum zones, full-trust zones, speed band width.
 - **Detection and smoothing**: every remaining threshold and smoothing factor.
 - **Learned data**: this session for the active car, the last session for others: zones, learned limits and ABS events per band, the grip factor, plus *Reset selected band* and *Reset car*.
 
@@ -156,6 +158,16 @@ With *Record every braking zone* on (the default), each session gets a folder in
 - `zones.csv`: one line per zone: start, duration, entry and exit speed, max pedal, peak decel, time in ABS, score, whether it was learned from and why not, and the grip factor.
 
 They show what a sim really reports, and they are the measurement for judging whether the cue helps (for example zones with the cue on against zones with it off). A full lap is a few tens of kilobytes.
+
+### Replaying a recording
+
+`tools/BrakeCue.Replay` feeds a recording back through the engine as it is now and prints how busy the pedal was, next to what was recorded live. Settings can be overridden to try values on real driving before changing a default:
+
+```
+dotnet run --project tools/BrakeCue.Replay -- "<recording folder>" CueOnset=0.7 TrailWarnRatio=1.0
+```
+
+It reports the share of braking time the pedal was active and per signal, thump episodes (and how many had no ABS in them), signal changes per zone, and signals too short to read (under 0.25 s). Replaying with the code that recorded it reproduces the live numbers, which is the check that the replay is faithful.
 
 ## Sim support
 

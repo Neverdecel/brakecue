@@ -39,6 +39,9 @@ namespace BrakeCue.Core
         /// <summary>Window (s) over which a lockup decel drop is measured.</summary>
         public double LockupWindowSec { get; set; } = 0.15;
 
+        /// <summary>How long (s) the decel drop must last to be a lockup rather than a bump. Cars without ABS only.</summary>
+        public double LockupConfirmSec { get; set; } = 0.05;
+
         /// <summary>Minimum time (s) OverLimit stays on once triggered, so the thump is perceivable.</summary>
         public double OverLimitHoldSec { get; set; } = 0.12;
 
@@ -50,8 +53,6 @@ namespace BrakeCue.Core
         /// <summary>Width of a speed band in km/h. Changing it resets learned data for a car on next load.</summary>
         public int SpeedBandWidthKmh { get; set; } = 40;
 
-        /// <summary>Use the learned per-band limit while holding / releasing the brake (trail braking).</summary>
-        public bool TrailLayerEnabled { get; set; } = true;
 
         // --- Self-learning (per session, starting empty) ---
 
@@ -78,11 +79,14 @@ namespace BrakeCue.Core
 
         // --- Cue shaping (a feel choice, not learned) ---
 
-        /// <summary>Closeness at which the approach pulses start.</summary>
-        public double CueOnset { get; set; } = 0.5;
+        /// <summary>Closeness at which the approach pulses start: within a quarter of the limit.</summary>
+        public double CueOnset { get; set; } = 0.75;
 
         /// <summary>Closeness at which the pulses turn into a steady buzz.</summary>
         public double CuePeak { get; set; } = 0.95;
+
+        /// <summary>Shortest time (s) a signal plays before it can change, so its rhythm can be felt.</summary>
+        public double MinSignalSec { get; set; } = 0.25;
 
         /// <summary>How far ahead (s) the cue looks, to cover reaction time and SimHub / pedal latency.</summary>
         public double CueLeadTimeSec { get; set; } = 0.2;
@@ -126,7 +130,7 @@ namespace BrakeCue.Core
         /// <summary>Telemetry gap (s) that ends the zone and marks it invalid (pause, replay jump, tow).</summary>
         public double MaxSampleGapSec { get; set; } = 0.25;
 
-        public const int CurrentSettingsVersion = 2;
+        public const int CurrentSettingsVersion = 3;
 
         /// <summary>0 for settings saved before versioning (missing from the file).</summary>
         public int SettingsVersion { get; set; }
@@ -143,6 +147,9 @@ namespace BrakeCue.Core
                 MinSamplesPerBand = d.MinSamplesPerBand;
                 FullTrustSamples = d.FullTrustSamples;
             }
+            // Version 3: pulses from 0.5 ran through most of every stop (RaceRoom recording: the
+            // pedal was busy 45 % of braking time). Only an untouched old default is moved.
+            if (SettingsVersion < 3 && CueOnset == 0.5) CueOnset = new BrakeCueSettings().CueOnset;
             SettingsVersion = CurrentSettingsVersion;
         }
 

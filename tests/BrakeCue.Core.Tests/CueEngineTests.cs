@@ -98,7 +98,7 @@ namespace BrakeCue.Core.Tests
             int FirstPulse(double lead)
             {
                 var car = new SimCar();
-                var states = Run(NewEngine(new BrakeCueSettings { CueLeadTimeSec = lead }), car.Zone(200, 0.98, rampSec: 0.6));
+                var states = Run(NewEngine(new BrakeCueSettings { CueLeadTimeSec = lead, CueOnset = 0.5 }), car.Zone(200, 0.98, rampSec: 0.6));
                 return states.FindIndex(x => x.Signal != CueSignal.None);
             }
             int now = FirstPulse(0), ahead = FirstPulse(0.2);
