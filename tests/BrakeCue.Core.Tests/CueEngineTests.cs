@@ -204,7 +204,8 @@ namespace BrakeCue.Core.Tests
         [Fact]
         public void OverLimitIsHeldLongEnoughToFeel()
         {
-            var s = new BrakeCueSettings { OverLimitHoldSec = 0.1 };
+            // Any ABS tick counts here (AbsConfirmSec = 0), to test the hold on its own.
+            var s = new BrakeCueSettings { OverLimitHoldSec = 0.1, AbsConfirmSec = 0 };
             var e = NewEngine(s);
             double t = 0;
             for (int i = 0; i < 10; i++, t += 1 / 60.0)
@@ -217,9 +218,30 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
+        public void AnAbsBlipIsNotPastTheLimitButWorkingAbsIs()
+        {
+            // Nordschleife: most ABS events lasted one tick (16 ms) as a wheel unloaded over a bump.
+            var e = NewEngine();
+            double t = 0;
+            for (int i = 0; i < 30; i++, t += 1 / 60.0)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.4, SpeedMs = 45, LongAccel = -11, AbsActive = i == 10 || i == 20, AbsAvailable = true });
+                Assert.False(e.State.OverLimit, $"blip thumped at tick {i}");
+            }
+            // ABS working: on for several ticks running.
+            bool thump = false;
+            for (int i = 0; i < 6; i++, t += 1 / 60.0)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.5, SpeedMs = 44, LongAccel = -12, AbsActive = true, AbsAvailable = true });
+                thump |= e.State.Signal == CueSignal.OverLimit;
+            }
+            Assert.True(thump);
+        }
+
+        [Fact]
         public void WithoutDecelChannelFallsBackToBrakeThreshold()
         {
-            var s = new BrakeCueSettings { FallbackBrakeThreshold = 0.8 };
+            var s = new BrakeCueSettings { FallbackBrakeThreshold = 0.8, AbsConfirmSec = 0 };
             var e = NewEngine(s);
             e.Update(new TelemetrySample { Time = 0, Brake = 0.4, SpeedMs = 40, AbsAvailable = true });
             Assert.Equal(SignalSource.AbsThreshold, e.State.Source);

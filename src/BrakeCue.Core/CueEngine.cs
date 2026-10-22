@@ -28,6 +28,8 @@ namespace BrakeCue.Core
         private const double RateSmoothing = 0.3;
         private const double MaxLead = 0.15;
         private const double TrailTrendSec = 0.15;
+        private const double AbsWindowSec = 0.15;
+        private readonly List<KeyValuePair<double, bool>> _abs = new List<KeyValuePair<double, bool>>();
         private const double RatioFallTolerance = 0.02;
         private readonly List<KeyValuePair<double, double>> _trail = new List<KeyValuePair<double, double>>();
         private const double ReleaseDrop = 0.05; // pedal this far below the zone's peak = releasing
@@ -155,7 +157,7 @@ namespace BrakeCue.Core
             State.Decel = decel;
 
             bool lockup = _zone.UpdateDecel(x.Time, x.Brake, decel, x.AbsActive, x.AbsAvailable);
-            overLimit = x.AbsActive || lockup;
+            overLimit = AbsWorking(x) || lockup;
 
             State.DecelGain = _zone.Gain;
             State.PeakGain = _zone.PeakGain;
@@ -186,7 +188,7 @@ namespace BrakeCue.Core
             double threshold = State.LearnedLimitBrake > 0 ? State.LearnedLimitBrake : _s.FallbackBrakeThreshold;
             threshold = Math.Max(0.05, threshold);
             double closeness = Clamp01(x.Brake / threshold);
-            overLimit = x.AbsActive || (!x.AbsAvailable && x.Brake > threshold + 0.05);
+            overLimit = AbsWorking(x) || (!x.AbsAvailable && x.Brake > threshold + 0.05);
             return closeness;
         }
 
@@ -233,6 +235,7 @@ namespace BrakeCue.Core
             _lastCloseness = double.NaN;
             _closenessRate = 0;
             _trail.Clear();
+            _abs.Clear();
             State.PredictedCloseness = 0;
             State.Signal = CueSignal.None;
             _pattern.Reset(_s);
@@ -314,6 +317,23 @@ namespace BrakeCue.Core
             if (closeness >= peak) return 1;
             double t = (closeness - onset) / (peak - onset);
             return t * t * (3 - 2 * t);
+        }
+
+        /// <summary>
+        /// ABS that is actually working, not a blip: active for <see cref="BrakeCueSettings.AbsConfirmSec"/>
+        /// of the last <see cref="AbsWindowSec"/>. Most ABS events on a bumpy track last one tick
+        /// (16 ms) as a wheel unloads; held for the thump's minimum time, each one became a quarter
+        /// second of "past the limit" while the driver was not braking past it.
+        /// </summary>
+        private bool AbsWorking(TelemetrySample x)
+        {
+            if (_s.AbsConfirmSec <= 0) return x.AbsActive;
+            _abs.Add(new KeyValuePair<double, bool>(x.Time, x.AbsActive));
+            while (_abs.Count > 0 && x.Time - _abs[0].Key > AbsWindowSec) _abs.RemoveAt(0);
+            double active = 0;
+            for (int i = 1; i < _abs.Count; i++)
+                if (_abs[i].Value) active += _abs[i].Key - _abs[i - 1].Key;
+            return x.AbsActive && active >= _s.AbsConfirmSec - 1e-9;
         }
 
         /// <summary>
