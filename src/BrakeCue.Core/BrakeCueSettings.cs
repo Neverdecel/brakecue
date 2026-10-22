@@ -57,6 +57,9 @@ namespace BrakeCue.Core
 
         public bool LearningEnabled { get; set; } = true;
 
+        /// <summary>Write every braking zone, tick by tick, to PluginsData\Common\BrakeCue\Recordings.</summary>
+        public bool RecordZones { get; set; } = true;
+
         /// <summary>
         /// Recent zones (and ABS / lockup events) per band the learned limit is taken from. Small
         /// enough to follow changing grip within a few corners, large enough that one odd zone

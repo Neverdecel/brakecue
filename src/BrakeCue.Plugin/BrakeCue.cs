@@ -27,6 +27,7 @@ namespace BrakeCuePlugin
         private ISimTelemetry _sim;
         private CueEngine _engine;
         private ProfileStore _store;
+        private ZoneRecorder _recorder;
         private string _carId = "";
         private string _sessionKey;
         private bool _dirty;
@@ -60,9 +61,14 @@ namespace BrakeCuePlugin
             SimHub.Logging.Current.Info("BrakeCue: starting");
             Settings = this.ReadCommonSettings<BrakeCueSettings>(SettingsName, () => new BrakeCueSettings());
             Settings.Migrate();
-            _store = new ProfileStore(DataFolder());
+            _store = new ProfileStore(Path.Combine(BrakeCueFolder(), "Cars"));
             _engine = new CueEngine(Settings);
-            _engine.ZoneFinished += r => { if (r.Learned) _dirty = true; };
+            _recorder = new ZoneRecorder(Path.Combine(BrakeCueFolder(), "Recordings"));
+            _engine.ZoneFinished += r =>
+            {
+                if (r.Learned) _dirty = true;
+                if (Settings.RecordZones) _recorder.Add(r, _engine.Profile?.Grip ?? 1.0);
+            };
 
             var st = _engine.State;
             this.AttachDelegate("Closeness", () => st.Closeness);
@@ -164,6 +170,7 @@ namespace BrakeCuePlugin
         {
             this.SaveCommonSettings(SettingsName, Settings);
             FlushSave();
+            _recorder.Flush();
         }
 
         public Control GetWPFSettingsControl(PluginManager pluginManager)
@@ -240,6 +247,7 @@ namespace BrakeCuePlugin
             lock (_engine.SyncRoot) _engine.SetProfile(profile);
             _carId = car;
             _sessionKey = session;
+            _recorder.StartSession(session);
             _dirty = false;
             SimHub.Logging.Current.Info("BrakeCue: new session, learning from scratch: " + session);
             CarChanged?.Invoke();
@@ -284,11 +292,11 @@ namespace BrakeCuePlugin
             });
         }
 
-        private static string DataFolder()
+        private static string BrakeCueFolder()
         {
             // SimHub runs from its install folder; plugin data lives in PluginsData\Common next to the
             // settings SimHub stores for us via SaveCommonSettings.
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PluginsData", "Common", "BrakeCue", "Cars");
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PluginsData", "Common", "BrakeCue");
         }
     }
 }

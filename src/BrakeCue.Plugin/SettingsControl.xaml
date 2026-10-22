@@ -74,6 +74,7 @@
                     <TextBlock Style="{StaticResource Hint}"
                                Text="Every session (sim, car, track or session change) starts from scratch and learns the limit within a few corners. A car-wide grip factor follows rain, a drying line or cold tyres." />
                     <CheckBox x:Name="LearningEnabledBox" Content="Learn from telemetry" Margin="0,0,0,6" />
+                    <CheckBox x:Name="RecordZonesBox" Content="Record every braking zone (PluginsData\Common\BrakeCue\Recordings)" Margin="0,0,0,6" />
                     <CheckBox x:Name="TrailLayerBox" Content="Trail-braking layer (use learned per-band limit while holding / releasing)" Margin="0,0,0,6" />
                     <StackPanel x:Name="LearningPanel" />
                 </StackPanel>

@@ -132,6 +132,12 @@ namespace BrakeCue.Core
                 Closeness = closeness,
                 OverLimit = State.OverLimit,
                 BandStartKmh = band,
+                AbsActive = x.AbsActive,
+                PredictedCloseness = State.PredictedCloseness,
+                Signal = State.Signal,
+                HapticLevel = State.HapticLevel,
+                LearnedLimit = State.LearnedLimit,
+                LearnedLimitBrake = State.LearnedLimitBrake,
             });
         }
 

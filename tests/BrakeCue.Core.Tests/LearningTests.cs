@@ -101,6 +101,43 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
+        public void AbsAtANearlyReleasedPedalIsNotTheLimit()
+        {
+            // RaceRoom raised its ABS flag at 2-4 % pedal at the end of releases; that is kerbs or
+            // bumps, not how hard the pedal can be pressed.
+            var car = new SimCar();
+            var p = new CarProfile("gt3", 40);
+            var e = new CueEngine(new BrakeCueSettings());
+            e.SetProfile(p);
+            for (int i = 0; i < 12; i++)
+                foreach (var x in car.Zone(200, 0.97, trailKmh: 120, trailSec: 1.5))
+                {
+                    if (x.Brake > 0 && x.Brake < 0.06) x.AbsActive = true;
+                    e.Update(x);
+                }
+            Assert.NotEmpty(p.Bands);
+            Assert.All(p.Bands, b => Assert.Equal(0, b.LimitSamples));
+        }
+
+        [Fact]
+        public void BuildingUpNeverPushesTheLimitPastTheCar()
+        {
+            // First laps: braking well short of the limit, then much harder. Raising every band is
+            // fine while it approaches the real limit from below; overshooting it would make the
+            // cue late, so that must never happen.
+            var car = new SimCar { FullPedalDemand = 25 };
+            var p = new CarProfile("gt3", 40);
+            var s = new BrakeCueSettings();
+            Train(car, p, s, 16, lap => lap < 2 ? 0.6 : 0.97);
+            foreach (var b in p.Bands.Where(b => b.Samples >= s.MinSamplesPerBand && b.BestDecel() > 0))
+            {
+                double centre = (b.BandStartKmh + 20) / 3.6;
+                Assert.True(LimitModel.LimitDecel(p, centre, s) <= 1.05 * car.PeakDecel(centre),
+                    $"band {b.BandStartKmh}: learned {LimitModel.LimitDecel(p, centre, s):F2} real {car.PeakDecel(centre):F2} grip {p.Grip:F2}");
+            }
+        }
+
+        [Fact]
         public void LearnedLimitIsUnusedUntilMinimumSamples()
         {
             var car = new SimCar();

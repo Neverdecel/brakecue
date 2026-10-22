@@ -43,6 +43,7 @@ namespace BrakeCuePlugin
             var s = plugin.Settings;
 
             Bind(LearningEnabledBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.LearningEnabled));
+            Bind(RecordZonesBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.RecordZones));
             Bind(TrailLayerBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.TrailLayerEnabled));
 
             AddNumber(HapticPanel, "Buzz frequency (Hz)", nameof(BrakeCueSettings.BuzzFrequencyHz), "Approaching the limit. Higher feels finer.");

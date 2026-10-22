@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BrakeCue.Core
 {
-    /// <summary>One recorded tick inside a braking zone, kept for end-of-zone scoring and learning.</summary>
+    /// <summary>One recorded tick inside a braking zone, kept for end-of-zone scoring, learning and recording.</summary>
     public struct ZoneSample
     {
         public double Time;
@@ -13,6 +13,14 @@ namespace BrakeCue.Core
         public double Closeness;
         public bool OverLimit;
         public int BandStartKmh;
+
+        // For recording only: what the sim reported and what the pedal said.
+        public bool AbsActive;
+        public double PredictedCloseness;
+        public CueSignal Signal;
+        public double HapticLevel;
+        public double LearnedLimit;
+        public double LearnedLimitBrake;
     }
 
     /// <summary>

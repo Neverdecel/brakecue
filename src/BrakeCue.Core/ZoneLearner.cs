@@ -10,6 +10,9 @@ namespace BrakeCue.Core
         public double Score;
         public string RejectReason = "";
         public bool Learned;
+
+        /// <summary>The finished zone itself, for recording.</summary>
+        public BrakingZone Zone;
     }
 
     /// <summary>
@@ -28,7 +31,7 @@ namespace BrakeCue.Core
 
         public static ZoneResult Finish(BrakingZone zone, CarProfile profile, BrakeCueSettings s)
         {
-            var result = new ZoneResult { RejectReason = zone.RejectReason };
+            var result = new ZoneResult { RejectReason = zone.RejectReason, Zone = zone };
             var samples = zone.Samples;
 
             if (string.IsNullOrEmpty(result.RejectReason))
@@ -114,7 +117,7 @@ namespace BrakeCue.Core
                 band.PeakDecel = SecondHighest(band.RecentPeaks);
             }
 
-            if (LimitOnset(inBand, out double limitDecel, out double limitBrake))
+            if (LimitOnset(inBand, s, out double limitDecel, out double limitBrake))
             {
                 Push(band.RecentLimitDecels, limitDecel, window);
                 Push(band.RecentLimitBrakes, limitBrake, window);
@@ -126,14 +129,16 @@ namespace BrakeCue.Core
 
         /// <summary>
         /// Where the limit was: decel and brake input just as ABS / lockup kicked in (the first
-        /// time in this band and zone).
+        /// time in this band and zone). Onsets with the pedal in its bite range do not count: ABS
+        /// at a nearly released pedal is kerbs or bumps, not how hard the pedal can be pressed.
         /// </summary>
-        private static bool LimitOnset(List<ZoneSample> inBand, out double decel, out double brake)
+        private static bool LimitOnset(List<ZoneSample> inBand, BrakeCueSettings s, out double decel, out double brake)
         {
             decel = brake = 0;
             for (int i = 1; i < inBand.Count; i++)
             {
                 if (!inBand[i].OverLimit || inBand[i - 1].OverLimit) continue;
+                if (inBand[i].Brake < s.GainMinBrake) continue;
                 decel = SustainedMax(inBand.Take(i).ToList(), x => !x.OverLimit);
                 brake = inBand[i].Brake;
                 return decel > 0;
@@ -154,9 +159,11 @@ namespace BrakeCue.Core
             foreach (var inBand in groups)
             {
                 var band = profile.FindBand(inBand[0].BandStartKmh);
-                if (band == null || band.Samples < s.MinSamplesPerBand) continue;
+                // Only settled bands: until a band's window is full, its zones mostly show the driver
+                // building up to the limit, and the window itself already follows that.
+                if (band == null || band.Samples < Math.Max(s.MinSamplesPerBand, s.LearningWindow)) continue;
                 // Compare like with like: an ABS onset against learned ABS onsets.
-                if (LimitOnset(inBand, out double limitDecel, out _))
+                if (LimitOnset(inBand, s, out double limitDecel, out _))
                 {
                     if (band.LimitDecel > 0) ratios.Add(limitDecel / band.LimitDecel);
                     continue;

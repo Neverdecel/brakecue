@@ -48,8 +48,8 @@ The learned limit is interpolated between band centres. Once a band has at least
 
 ### Self-learning
 - **Every session starts from scratch**: a change of sim, car, track, session type or session number. Until a speed band has *Min zones per band* (3) zones, the gain-based closeness carries the cue on its own; it needs no history.
-- Each band keeps its last *Learning window* (6) zones. The learned peak is the best of those but one, so a single spike is never the limit, and the ABS / lockup decel and pedal are the median of the recent onsets. Both follow changing grip within a few zones, in either direction.
-- **Grip factor**: high-speed bands see only one or two zones a lap, so one car-wide factor rescales every band at once. Only zones that show the limit count as evidence: ABS / lockup at a different decel than learned, or more clean decel than any recent zone. Light braking proves nothing. It moves once two of the last three such zones agree on a change of more than 8 %. In simulation it follows dry → wet in about 4–7 zones and wet → dry in about 3.
+- Each band keeps its last *Learning window* (6) zones. The learned peak is the best of those but one, so a single spike is never the limit, and the ABS / lockup decel and pedal are the median of the recent onsets. An onset with the pedal in its bite range (below *Gain min brake*, 10 %) does not count: ABS at a nearly released pedal is kerbs or bumps, not how hard the pedal can be pressed. Both follow changing grip within a few zones, in either direction.
+- **Grip factor**: high-speed bands see only one or two zones a lap, so one car-wide factor rescales every band at once. Only bands whose window is full take part, so the driver building up in the first laps is left to the windows; and only zones that show the limit count as evidence: ABS / lockup at a different decel than learned, or more clean decel than any recent zone. Light braking proves nothing. It moves once two of the last three such zones agree on a change of more than 8 %. In simulation it follows dry → wet in about 4–7 zones and wet → dry in about 3.
 - These zones are **not** learned from: pit lane, yellow flags, off-track, spins (yaw rate), contact (implausible decel), replays, telemetry gaps, and zones shorter than 0.4 s.
 - Each zone gets a score (share of hard-braking time near the limit without ABS, minus a penalty for time over it). It is shown for information only.
 - The session's data is written per car to `SimHub\PluginsData\Common\BrakeCue\Cars\` as a record of the last session; it is never loaded back. You can reset the current session's learning for a car or one band from the settings page.
@@ -147,6 +147,15 @@ dotnet test tests/BrakeCue.Core.Tests
 ```
 
 The tests drive the engine with a synthetic car model that has downforce, a saturating tyre, and ABS or lockup. They cover zone detection, gain-based closeness, ABS / lockup / hold, the layer-4 fallback, learned limits that fall with speed, the trail layer and ease-off cue, following a dry → wet → dry grip change within a few zones, one odd zone not deciding the limit, the signal rhythms and lead time, the pit and standstill safety, accelerometer calibration, outlier rejection, settings migration, and persistence.
+
+## Recordings
+
+With *Record every braking zone* on (the default), each session gets a folder in `SimHub\PluginsData\Common\BrakeCue\Recordings\` named after its start time and session:
+
+- `samples.csv`: every tick of every zone: time into the zone, pedal, speed, decel, the sim's ABS flag, OverLimit, closeness and predicted closeness, the signal and haptic level, the band and the learned limit / limit pedal at that moment.
+- `zones.csv`: one line per zone: start, duration, entry and exit speed, max pedal, peak decel, time in ABS, score, whether it was learned from and why not, and the grip factor.
+
+They show what a sim really reports, and they are the measurement for judging whether the cue helps (for example zones with the cue on against zones with it off). A full lap is a few tens of kilobytes.
 
 ## Sim support
 
