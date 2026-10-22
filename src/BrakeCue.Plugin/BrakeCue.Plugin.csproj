@@ -8,7 +8,6 @@
     <AssemblyName>BrakeCue</AssemblyName>
     <RootNamespace>BrakeCuePlugin</RootNamespace>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.1.0</Version>
     <SimHubDir Condition="'$(SimHubDir)' == ''">C:\Program Files (x86)\SimHub\</SimHubDir>
     <!-- Copy the built DLL into SimHub's folder so it is picked up on the next SimHub start. -->
     <DeployToSimHub Condition="'$(DeployToSimHub)' == ''">true</DeployToSimHub>

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BrakeCueSetup.exe: installs, repairs and uninstalls BrakeCue. One file: the plugin DLL is embedded
+       and Newtonsoft.Json is loaded from SimHub's folder at runtime. .NET Framework 4.8 is on every
+       Windows 10/11 machine, so nothing else needs installing. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>BrakeCueSetup</AssemblyName>
+    <RootNamespace>BrakeCue.Setup</RootNamespace>
+    <StartupObject>BrakeCue.Setup.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SimHubDir Condition="'$(SimHubDir)' == ''">C:\Program Files (x86)\SimHub\</SimHubDir>
+    <PluginDll>..\BrakeCue.Plugin\bin\$(Configuration)\net48\BrakeCue.dll</PluginDll>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\BrakeCue.Core\DeviceSetup.cs;..\BrakeCue.Core\TelemetryConfig.cs" LinkBase="Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Build the plugin first; embed its DLL. -->
+    <ProjectReference Include="..\BrakeCue.Plugin\BrakeCue.Plugin.csproj" ReferenceOutputAssembly="false" />
+    <EmbeddedResource Include="$(PluginDll)" LogicalName="BrakeCue.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compile against SimHub's copy; resolved from the SimHub folder at runtime (Program.cs). -->
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(SimHubDir)Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

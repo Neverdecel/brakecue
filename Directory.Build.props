@@ -1,0 +1,6 @@
+<Project>
+  <!-- One version for the plugin, the installer and the telemetry they report. -->
+  <PropertyGroup>
+    <Version>0.2.0</Version>
+  </PropertyGroup>
+</Project>
