@@ -17,6 +17,17 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="12" MaxWidth="900" HorizontalAlignment="Left">
 
+            <GroupBox Header="Status" Style="{StaticResource Section}">
+                <StackPanel>
+                    <TextBlock x:Name="StatusText" FontWeight="SemiBold" TextWrapping="Wrap" Text="Checking the pedal setup…" />
+                    <TextBlock x:Name="StatusDetails" Style="{StaticResource Hint}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Button x:Name="RepairButton" Content="Repair and restart SimHub" Padding="10,2" Click="OnRepair" Visibility="Collapsed" />
+                        <Button Content="Check again" Padding="10,2" Margin="8,0,0,0" Click="OnRecheck" />
+                    </StackPanel>
+                </StackPanel>
+            </GroupBox>
+
             <GroupBox Header="Live" Style="{StaticResource Section}">
                 <StackPanel>
                     <TextBlock x:Name="LiveHeader" FontWeight="SemiBold" />

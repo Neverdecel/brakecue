@@ -86,7 +86,9 @@ namespace BrakeCuePlugin
         {
             if (_plugin == null) return;
             _plugin.CarChanged += OnPluginCarChanged;
+            _plugin.HealthChanged += OnPluginHealthChanged;
             RefreshCars();
+            RefreshStatus();
             _timer.Start();
         }
 
@@ -95,7 +97,38 @@ namespace BrakeCuePlugin
             if (_plugin == null) return;
             _timer.Stop();
             _plugin.CarChanged -= OnPluginCarChanged;
+            _plugin.HealthChanged -= OnPluginHealthChanged;
             _plugin.SaveSettings();
+        }
+
+        private void OnPluginHealthChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(RefreshStatus));
+        }
+
+        private void RefreshStatus()
+        {
+            var h = _plugin.Health;
+            if (h == null) return;
+            StatusText.Text = _plugin.Muted ? "Muted after repeated errors; the cue returns with the next session. Details are in SimHub's log." : h.Summary;
+            StatusDetails.Text = string.Join(Environment.NewLine, h.Details);
+            RepairButton.Visibility = !h.Ok && h.CanRepair ? Visibility.Visible : Visibility.Collapsed;
+            if (!h.Ok && !h.CanRepair)
+                StatusDetails.Text += Environment.NewLine + "Run BrakeCueSetup.exe again and choose Repair.";
+        }
+
+        private void OnRecheck(object sender, RoutedEventArgs e)
+        {
+            StatusText.Text = "Checking the pedal setup…";
+            _plugin.CheckSetup();
+        }
+
+        private void OnRepair(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show("SimHub closes, BrakeCue sets the pedal up again (your settings are backed up first), and SimHub starts again.\n\nContinue?",
+                    "BrakeCue", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            _plugin.SaveSettings();
+            SetupCheck.RepairAndRestart(_plugin.SetupExe);
         }
 
         private void OnPluginCarChanged()

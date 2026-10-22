@@ -38,6 +38,8 @@ namespace BrakeCuePlugin
         private TimeSpan _testStart;
         private TimeSpan _testUntil;
         private CueSignal _testSignal;
+        private readonly ErrorTracker _errors = new ErrorTracker();
+        private volatile bool _muted;
 
         public BrakeCueSettings Settings { get; private set; }
 
@@ -52,6 +54,17 @@ namespace BrakeCuePlugin
         internal string CurrentCarId => _carId;
         internal string DecelChannel => _sim?.DecelChannel ?? "none";
         internal string CurrentGame { get; private set; } = "";
+        internal string DataFolder => BrakeCueFolder();
+        internal string SetupExe => Path.Combine(BrakeCueFolder(), "BrakeCueSetup.exe");
+
+        /// <summary>Null until the first check has finished.</summary>
+        internal SetupHealth Health { get; private set; }
+
+        /// <summary>True after a burst of errors: the cue is silent until the next session.</summary>
+        internal bool Muted => _muted;
+
+        /// <summary>Raised (on a worker thread) when a setup check finishes.</summary>
+        internal event Action HealthChanged;
 
         /// <summary>Raised (on SimHub's data thread) when the active car changes.</summary>
         internal event Action CarChanged;
@@ -95,8 +108,11 @@ namespace BrakeCuePlugin
             this.AttachDelegate("Grip", () => _engine.Profile?.Grip ?? 1.0);
             this.AttachDelegate("CarId", () => _carId);
 
+            this.AttachDelegate("SetupOk", () => Health?.Ok ?? true);
+            this.AttachDelegate("Muted", () => _muted);
+
             // The one pair the SimHub effect reads; a running test overrides the engine.
-            this.AttachDelegate("HapticLevel", () => TestActive ? _testPattern.Level : st.HapticLevel);
+            this.AttachDelegate("HapticLevel", () => TestActive ? _testPattern.Level : _muted ? 0 : st.HapticLevel);
             this.AttachDelegate("HapticFrequency", () => TestActive ? _testPattern.Frequency : st.HapticFrequency);
 
             this.AddAction("ResetCurrentCar", (pm, name) => ResetCar(_carId));
@@ -104,6 +120,20 @@ namespace BrakeCuePlugin
             this.AddAction("TestApproach", (pm, name) => StartTest(CueSignal.Approach));
             this.AddAction("TestEaseOff", (pm, name) => StartTest(CueSignal.EaseOff));
             this.AddAction("TestThump", (pm, name) => StartTest(CueSignal.OverLimit));
+
+            CheckSetup();
+        }
+
+        /// <summary>Reads the device setup off SimHub's threads; the result lands in <see cref="Health"/>.</summary>
+        internal void CheckSetup()
+        {
+            Task.Run(() =>
+            {
+                var h = SetupCheck.Run(AppDomain.CurrentDomain.BaseDirectory, SetupExe);
+                if (!h.Ok) SimHub.Logging.Current.Warn("BrakeCue: " + h.Summary + " " + string.Join(" | ", h.Details));
+                Health = h;
+                HealthChanged?.Invoke();
+            });
         }
 
         private bool TestActive => _clock.Elapsed < _testUntil;
@@ -129,6 +159,22 @@ namespace BrakeCuePlugin
         }
 
         public void DataUpdate(PluginManager pluginManager, ref GameData data)
+        {
+            try
+            {
+                Update(pluginManager, ref data);
+            }
+            catch (Exception ex)
+            {
+                if (_errors.Add("DataUpdate", ex, _clock.Elapsed) && !_muted)
+                {
+                    _muted = true;
+                    SimHub.Logging.Current.Error("BrakeCue: repeated errors, the cue is muted until the next session");
+                }
+            }
+        }
+
+        private void Update(PluginManager pluginManager, ref GameData data)
         {
             if (TestActive) RenderTest();
 
@@ -249,6 +295,7 @@ namespace BrakeCuePlugin
             _sessionKey = session;
             _recorder.StartSession(session);
             _dirty = false;
+            _muted = false;
             SimHub.Logging.Current.Info("BrakeCue: new session, learning from scratch: " + session);
             CarChanged?.Invoke();
         }

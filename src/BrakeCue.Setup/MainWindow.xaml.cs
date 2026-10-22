@@ -60,7 +60,7 @@ namespace BrakeCue.Setup
                 if (!d.Supported) { text.AppendLine("–  " + d.Device.DeviceTypeName + ": not set up automatically"); continue; }
                 if (d.Error != null) { text.AppendLine("✗  " + d.Device.DeviceTypeName + ": " + d.Error); continue; }
                 foreach (var p in d.Profiles)
-                    text.AppendLine((p.Ok ? "✓  " : "!  ") + d.Device.Type.Name + ", profile \"" + p.Name + "\": " + Installer.Describe(p));
+                    text.AppendLine((p.Ok ? "✓  " : "!  ") + d.Device.Type.Name + ", profile \"" + p.Name + "\": " + p.Describe());
             }
             if (devices.Count(d => d.Supported) == 0)
                 text.AppendLine("No Simagic haptic pedals found in SimHub. BrakeCue still installs; set up its effect by hand on your pedal or shaker (see the guide).");

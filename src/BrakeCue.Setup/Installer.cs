@@ -117,7 +117,7 @@ namespace BrakeCue.Setup
                     foreach (var e in DeviceSetup.Apply(doc, d.InstanceId, d.Type, 100, keepOtherBrakeEffects: false, log: log)) journal.Merge(e);
                     log.ForEach(l => Log("  " + l));
                     var bad = DeviceSetup.Inspect(doc, d.Type).Where(p => !p.Ok).ToList();
-                    if (bad.Count > 0) throw new InvalidOperationException("check after setup failed: " + Describe(bad[0]));
+                    if (bad.Count > 0) throw new InvalidOperationException("check after setup failed: " + bad[0].Describe());
                 });
             }
             journal.Save(JournalPath);
@@ -183,13 +183,6 @@ namespace BrakeCue.Setup
             }
         }
 
-        public static string Describe(ProfileHealth p)
-        {
-            if (!p.HasEffect) return "no BrakeCue effect";
-            if (p.EffectProblems.Count > 0) return string.Join(", ", p.EffectProblems);
-            if (p.Conflicts.Count > 0) return "also on the brake: " + string.Join(", ", p.Conflicts);
-            return "ready";
-        }
 
         private void PruneBackups(string settingsPath)
         {

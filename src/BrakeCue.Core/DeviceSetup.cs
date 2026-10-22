@@ -83,6 +83,14 @@ namespace BrakeCue.Core
         public List<string> Conflicts { get; } = new List<string>();
 
         public bool Ok => HasEffect && EffectProblems.Count == 0 && Conflicts.Count == 0;
+
+        public string Describe()
+        {
+            if (!HasEffect) return "no BrakeCue effect";
+            if (EffectProblems.Count > 0) return string.Join(", ", EffectProblems);
+            if (Conflicts.Count > 0) return "also on the brake: " + string.Join(", ", Conflicts) + " (blurs the cue)";
+            return "ready";
+        }
     }
 
     /// <summary>One effect BrakeCue changed, so uninstalling can put it back.</summary>
