@@ -17,6 +17,7 @@ namespace BrakeCue.Core
         private BrakingZone _zone;
         private double _lastTime = double.NaN;
         private double _overLimitUntil = double.NegativeInfinity;
+        private bool _muted;
 
         public CueEngine(BrakeCueSettings settings)
         {
@@ -99,12 +100,17 @@ namespace BrakeCue.Core
             else
                 closeness = AbsThresholdLayer(x, out overLimit);
 
-            if (overLimit) _overLimitUntil = x.Time + _s.OverLimitHoldSec;
-            State.OverLimit = overLimit || x.Time < _overLimitUntil;
+            // Safety: no cue at a crawl or in the pit lane. Below the cue speed a "lockup" is just the
+            // car coming to rest, so it must not reach the learner as over-limit either.
+            bool slow = speedMs < _s.MinCueSpeedMs;
+            _muted = slow || x.InPitLane;
+            if (overLimit && !slow) _overLimitUntil = x.Time + _s.OverLimitHoldSec;
+            State.OverLimit = !slow && (overLimit || x.Time < _overLimitUntil);
             if (State.OverLimit) closeness = 1;
 
             State.Closeness = closeness;
             State.CueIntensity = State.OverLimit ? 0 : Shape(closeness, State.CueOnset, State.CuePeak);
+            UpdateHaptic();
 
             _zone.Record(new ZoneSample
             {
@@ -211,6 +217,36 @@ namespace BrakeCue.Core
             State.Decel = 0;
             State.Source = SignalSource.None;
             _overLimitUntil = double.NegativeInfinity;
+            _muted = false;
+            UpdateHaptic();
+        }
+
+        /// <summary>
+        /// Folds buzz and thump into the one strength + frequency pair a single SimHub effect plays,
+        /// so the device never averages two frequencies together.
+        /// </summary>
+        private void UpdateHaptic()
+        {
+            if (_muted)
+            {
+                State.HapticLevel = 0;
+                State.HapticFrequency = _s.BuzzFrequencyHz;
+            }
+            else if (State.OverLimit)
+            {
+                State.HapticLevel = Clamp100(_s.ThumpStrength);
+                State.HapticFrequency = _s.ThumpFrequencyHz;
+            }
+            else
+            {
+                State.HapticLevel = State.CueIntensity * Clamp100(_s.BuzzStrength);
+                State.HapticFrequency = _s.BuzzFrequencyHz;
+            }
+        }
+
+        private static double Clamp100(double v)
+        {
+            return v < 0 ? 0 : v > 100 ? 100 : v;
         }
 
         public double EffectiveOnset(BandStats band)

@@ -50,6 +50,12 @@ namespace BrakeCuePlugin
             Bind(LearningEnabledBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.LearningEnabled));
             Bind(TrailLayerBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.TrailLayerEnabled));
 
+            AddNumber(HapticPanel, "Buzz frequency (Hz)", nameof(BrakeCueSettings.BuzzFrequencyHz), "Approaching the limit. Higher feels finer.");
+            AddNumber(HapticPanel, "Buzz strength (0..100)", nameof(BrakeCueSettings.BuzzStrength), "At the cue peak; it fades in from the onset.");
+            AddNumber(HapticPanel, "Thump frequency (Hz)", nameof(BrakeCueSettings.ThumpFrequencyHz), "Past the limit (ABS / lockup). Keep it well below the buzz.");
+            AddNumber(HapticPanel, "Thump strength (0..100)", nameof(BrakeCueSettings.ThumpStrength), "");
+            AddNumber(HapticPanel, "Silent below (m/s)", nameof(BrakeCueSettings.MinCueSpeedMs), "No cue at a crawl (8 m/s ≈ 29 km/h); the cue is also always silent in the pit lane.");
+
             _learnedOnset = AddCueRow(CuePanel, "Cue onset", nameof(BrakeCueSettings.OverrideCueOnset), nameof(BrakeCueSettings.ManualCueOnset));
             _learnedPeak = AddCueRow(CuePanel, "Cue peak", nameof(BrakeCueSettings.OverrideCuePeak), nameof(BrakeCueSettings.ManualCuePeak));
             AddNumber(CuePanel, "Default onset", nameof(BrakeCueSettings.DefaultCueOnset), "Used until a band has enough zones to learn its own.");
@@ -198,6 +204,16 @@ namespace BrakeCuePlugin
         private void OnCarSelected(object sender, SelectionChangedEventArgs e)
         {
             RefreshBands();
+        }
+
+        private void OnTestBuzz(object sender, RoutedEventArgs e)
+        {
+            _plugin?.StartTest(thump: false);
+        }
+
+        private void OnTestThump(object sender, RoutedEventArgs e)
+        {
+            _plugin?.StartTest(thump: true);
         }
 
         private void OnRefreshCars(object sender, RoutedEventArgs e)

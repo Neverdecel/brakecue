@@ -47,6 +47,18 @@
                 </StackPanel>
             </GroupBox>
 
+            <GroupBox Header="Haptic output" Style="{StaticResource Section}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="One SimHub Custom effect plays both cues: strength [BrakeCue.HapticLevel], frequency [BrakeCue.HapticFrequency] with Force frequencies on. Run tools\Install-SimagicEffect.ps1 (SimHub closed) to set it up on the brake pedal. Simagic pedals play 10..50 Hz." />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Test buzz" Padding="10,2" Click="OnTestBuzz" />
+                        <Button Content="Test thump" Padding="10,2" Margin="8,0,0,0" Click="OnTestThump" />
+                    </StackPanel>
+                    <StackPanel x:Name="HapticPanel" />
+                </StackPanel>
+            </GroupBox>
+
             <GroupBox Header="Cue shaping" Style="{StaticResource Section}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Hint}"

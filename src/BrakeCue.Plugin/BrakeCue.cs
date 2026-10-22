@@ -21,6 +21,7 @@ namespace BrakeCuePlugin
     {
         private const string SettingsName = "GeneralSettings";
         private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan TestDuration = TimeSpan.FromSeconds(1.5);
 
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly IRacingTelemetry _iracing = new IRacingTelemetry();
@@ -31,6 +32,8 @@ namespace BrakeCuePlugin
         private bool _wasRunning;
         private TimeSpan _lastSave;
         private Task _pendingSave = Task.FromResult(0);
+        private TimeSpan _testUntil;
+        private bool _testThump;
 
         public BrakeCueSettings Settings { get; private set; }
 
@@ -79,8 +82,23 @@ namespace BrakeCuePlugin
             this.AttachDelegate("CuePeak", () => st.CuePeak);
             this.AttachDelegate("CarId", () => _carId);
 
+            // The one pair the SimHub effect reads; a running test overrides the engine.
+            this.AttachDelegate("HapticLevel", () => TestActive ? (_testThump ? Settings.ThumpStrength : Settings.BuzzStrength) : st.HapticLevel);
+            this.AttachDelegate("HapticFrequency", () => TestActive ? (_testThump ? Settings.ThumpFrequencyHz : Settings.BuzzFrequencyHz) : st.HapticFrequency);
+
             this.AddAction("ResetCurrentCar", (pm, name) => ResetCar(_carId));
             this.AddAction("ToggleLearning", (pm, name) => Settings.LearningEnabled = !Settings.LearningEnabled);
+            this.AddAction("TestBuzz", (pm, name) => StartTest(thump: false));
+            this.AddAction("TestThump", (pm, name) => StartTest(thump: true));
+        }
+
+        private bool TestActive => _clock.Elapsed < _testUntil;
+
+        /// <summary>Plays the buzz or thump on the pedal for a moment, in or out of a game.</summary>
+        internal void StartTest(bool thump)
+        {
+            _testThump = thump;
+            _testUntil = _clock.Elapsed + TestDuration;
         }
 
         public void DataUpdate(PluginManager pluginManager, ref GameData data)

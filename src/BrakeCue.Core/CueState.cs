@@ -32,6 +32,12 @@ namespace BrakeCue.Core
         /// <summary>Past the limit (ABS / lockup / over the brake threshold).</summary>
         public bool OverLimit;
 
+        /// <summary>0..100 strength for a single SimHub effect: the buzz while approaching, the thump while over the limit.</summary>
+        public double HapticLevel;
+
+        /// <summary>Frequency (Hz) that goes with <see cref="HapticLevel"/>: the buzz or the thump frequency.</summary>
+        public double HapticFrequency;
+
         public SignalSource Source;
 
         public double Decel;

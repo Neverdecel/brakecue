@@ -69,12 +69,65 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
+        public void HapticSwitchesBetweenBuzzAndThump()
+        {
+            var s = new BrakeCueSettings { BuzzFrequencyHz = 45, BuzzStrength = 80, ThumpFrequencyHz = 15, ThumpStrength = 90 };
+            var car = new SimCar { HasAbs = true };
+            var states = Run(NewEngine(s), car.Zone(200, 1.3));
+
+            Assert.All(states.Where(x => x.OverLimit), x =>
+            {
+                Assert.Equal(90, x.HapticLevel);
+                Assert.Equal(15, x.HapticFrequency);
+            });
+            var buzzing = states.Where(x => !x.OverLimit && x.CueIntensity > 0).ToList();
+            Assert.NotEmpty(buzzing);
+            Assert.All(buzzing, x =>
+            {
+                Assert.Equal(x.CueIntensity * 80, x.HapticLevel, 6);
+                Assert.Equal(45, x.HapticFrequency);
+            });
+            Assert.Equal(0, states.Last().HapticLevel);
+        }
+
+        [Fact]
         public void LockupWithoutAbsIsDetectedFromDecelDrop()
         {
             var car = new SimCar { HasAbs = false };
             var e = NewEngine();
             var states = Run(e, car.Zone(200, 1.3));
             Assert.Contains(states, s => s.OverLimit);
+        }
+
+        [Fact]
+        public void StoppingWithTheBrakeHeldIsNotALockup()
+        {
+            // Pit box: brake held while the car comes to rest, so decel falls to zero.
+            var e = NewEngine();
+            var states = new List<CueState>();
+            double t = 0, v = 20;
+            while (v > 0)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.5, SpeedMs = v, LongAccel = -8 });
+                states.Add(e.State.Clone());
+                v = System.Math.Max(0, v - 8 / 60.0);
+                t += 1 / 60.0;
+            }
+            for (int i = 0; i < 120; i++, t += 1 / 60.0)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.5, SpeedMs = 0, LongAccel = 0 });
+                states.Add(e.State.Clone());
+            }
+            Assert.DoesNotContain(states, s => s.OverLimit);
+            Assert.Equal(0, states.Last().HapticLevel);
+        }
+
+        [Fact]
+        public void PitLaneIsSilent()
+        {
+            var car = new SimCar { HasAbs = true };
+            var states = Run(NewEngine(), car.Zone(200, 1.3, inPit: true));
+            Assert.All(states, s => Assert.Equal(0, s.HapticLevel));
         }
 
         [Fact]

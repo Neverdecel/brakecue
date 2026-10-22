@@ -92,6 +92,26 @@ namespace BrakeCue.Core
         public bool OverrideCuePeak { get; set; }
         public double ManualCuePeak { get; set; } = 0.95;
 
+        // --- Haptic output (HapticLevel / HapticFrequency, one SimHub effect) ---
+
+        /// <summary>Frequency (Hz) of the "approaching the limit" buzz. Simagic pedals play 10..50 Hz.</summary>
+        public double BuzzFrequencyHz { get; set; } = 50;
+
+        /// <summary>Strength (0..100) of the buzz at the cue peak.</summary>
+        public double BuzzStrength { get; set; } = 100;
+
+        /// <summary>Frequency (Hz) of the "past the limit" thump; keep it well below the buzz.</summary>
+        public double ThumpFrequencyHz { get; set; } = 18;
+
+        /// <summary>Strength (0..100) of the thump.</summary>
+        public double ThumpStrength { get; set; } = 100;
+
+        /// <summary>
+        /// Below this speed (m/s) there is no over-limit and no cue: coming to rest with the brake
+        /// held drops decel to zero, which would otherwise look like a lockup (pit box, grid).
+        /// </summary>
+        public double MinCueSpeedMs { get; set; } = 8.0;
+
         // --- Outlier rejection ---
 
         public double MinZoneDurationSec { get; set; } = 0.4;
