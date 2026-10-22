@@ -112,6 +112,16 @@ namespace BrakeCuePlugin
             return "";
         }
 
+        /// <summary>
+        /// Identifies the session: sim, track, session type and iRacing's session number and id,
+        /// plus the car. Any change means a new session, which starts learning from scratch.
+        /// </summary>
+        public static string SessionKey(PluginManager pm, StatusDataBase d, string car)
+        {
+            return string.Join(" | ", GameName, car, d.TrackId, d.SessionTypeName,
+                GetDouble(pm, Raw + "SessionUniqueID"), GetDouble(pm, Raw + "SessionNum"));
+        }
+
         private static double? GetDouble(PluginManager pm, string name)
         {
             return ToDouble(pm.GetPropertyValue(name));

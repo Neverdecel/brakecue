@@ -13,19 +13,17 @@ namespace BrakeCue.Core
     }
 
     /// <summary>
-    /// End-of-zone scoring and self-learning. Everything here moves in small, capped steps,
-    /// and the cue thresholds only follow zones that scored well for their band, so one bad
-    /// lap cannot change the feel.
+    /// End-of-zone scoring and self-learning. Each band keeps the last few zones' best decel and
+    /// ABS / lockup onsets, and the learned limit is a robust pick from those, so it follows
+    /// changing grip within a few corners, up or down, while one odd zone cannot decide it.
     /// </summary>
     public static class ZoneLearner
     {
-        private const int ScoreHistory = 20;
         private const double SustainWindowSec = 0.1;
-        private const double PeakRiseRate = 0.15;
-        private const double PeakFallRate = 0.02;
-        private const double PeakMaxStepFraction = 0.05;
-        private const double LimitRate = 0.2;
         private const double HardBrakeMin = 0.3;
+        private const int GripEvidenceZones = 3;
+        private const double GripDeadband = 0.08; // zone-to-zone spread; smaller drift is left to the band windows
+        private const double GripMaxStep = 0.25;
         private const double OverLimitPenalty = 2.0;
 
         public static ZoneResult Finish(BrakingZone zone, CarProfile profile, BrakeCueSettings s)
@@ -41,14 +39,10 @@ namespace BrakeCue.Core
             if (!string.IsNullOrEmpty(result.RejectReason) || !s.LearningEnabled || profile == null)
                 return result;
 
-            int onsetIndex = FindOnset(samples, profile, s);
-
-            foreach (var group in samples.GroupBy(x => x.BandStartKmh))
-            {
-                var band = profile.GetOrAddBand(group.Key);
-                var list = group.ToList();
-                UpdateBand(band, list, samples, onsetIndex, result.Score, profile, s);
-            }
+            var groups = samples.GroupBy(x => x.BandStartKmh).Select(g => g.ToList()).ToList();
+            UpdateGrip(profile, groups, s);
+            foreach (var inBand in groups)
+                UpdateBand(profile.GetOrAddBand(inBand[0].BandStartKmh), inBand, s);
 
             profile.ZonesLearned++;
             profile.UpdatedUtc = DateTime.UtcNow;
@@ -103,109 +97,122 @@ namespace BrakeCue.Core
             return learned > 0 ? learned : zoneBest;
         }
 
-        /// <summary>First sample where decel reaches the onset fraction of the limit, or -1.</summary>
-        private static int FindOnset(IReadOnlyList<ZoneSample> samples, CarProfile profile, BrakeCueSettings s)
-        {
-            double zoneBest = 0;
-            foreach (var x in samples) if (!x.OverLimit && x.Decel > zoneBest) zoneBest = x.Decel;
-            for (int i = 0; i < samples.Count; i++)
-            {
-                var x = samples[i];
-                if (x.OverLimit) return -1; // went straight past the limit; no clean onset to learn from
-                double reference = Reference(profile, x.SpeedMs, s, zoneBest);
-                if (reference > 0 && x.Decel >= s.OnsetDecelFraction * reference) return i;
-            }
-            return -1;
-        }
-
-        private static void UpdateBand(BandStats band, List<ZoneSample> inBand, IReadOnlyList<ZoneSample> all,
-            int onsetIndex, double score, CarProfile profile, BrakeCueSettings s)
+        private static void UpdateBand(BandStats band, List<ZoneSample> inBand, BrakeCueSettings s)
         {
             double timeInBand = inBand.Count > 1 ? inBand[inBand.Count - 1].Time - inBand[0].Time : 0;
             if (timeInBand < SustainWindowSec) return; // passed through too quickly to say anything
 
             band.Samples++;
+            int window = Math.Max(1, s.LearningWindow);
 
             // Typical best sustained decel without going over the limit. Only count hard braking:
             // trail braking at low speed is deliberately below the limit and would drag it down.
             double sustained = SustainedMax(inBand, x => !x.OverLimit && x.Brake >= HardBrakeMin);
             if (sustained > 0)
             {
-                if (band.PeakDecel <= 0) band.PeakDecel = sustained;
-                else
-                {
-                    double rate = sustained > band.PeakDecel ? PeakRiseRate : PeakFallRate;
-                    double step = rate * (sustained - band.PeakDecel);
-                    double cap = PeakMaxStepFraction * band.PeakDecel;
-                    band.PeakDecel += Math.Max(-cap, Math.Min(cap, step));
-                }
+                Push(band.RecentPeaks, sustained, window);
+                band.PeakDecel = SecondHighest(band.RecentPeaks);
             }
 
-            // Where the limit was: decel and brake input just as ABS / lockup kicked in.
+            if (LimitOnset(inBand, out double limitDecel, out double limitBrake))
+            {
+                Push(band.RecentLimitDecels, limitDecel, window);
+                Push(band.RecentLimitBrakes, limitBrake, window);
+                band.LimitDecel = Median(band.RecentLimitDecels);
+                band.LimitBrake = Median(band.RecentLimitBrakes);
+                band.LimitSamples++;
+            }
+        }
+
+        /// <summary>
+        /// Where the limit was: decel and brake input just as ABS / lockup kicked in (the first
+        /// time in this band and zone).
+        /// </summary>
+        private static bool LimitOnset(List<ZoneSample> inBand, out double decel, out double brake)
+        {
+            decel = brake = 0;
             for (int i = 1; i < inBand.Count; i++)
             {
                 if (!inBand[i].OverLimit || inBand[i - 1].OverLimit) continue;
-                double limitDecel = SustainedMax(inBand.Take(i).ToList(), x => !x.OverLimit);
-                double limitBrake = inBand[i].Brake;
-                if (limitDecel <= 0) break;
-                if (band.LimitSamples == 0)
-                {
-                    band.LimitDecel = limitDecel;
-                    band.LimitBrake = limitBrake;
-                }
-                else
-                {
-                    band.LimitDecel += LimitRate * (limitDecel - band.LimitDecel);
-                    band.LimitBrake += LimitRate * (limitBrake - band.LimitBrake);
-                }
-                band.LimitSamples++;
-                break; // one limit observation per band per zone
+                decel = SustainedMax(inBand.Take(i).ToList(), x => !x.OverLimit);
+                brake = inBand[i].Brake;
+                return decel > 0;
             }
-
-            bool goodZone = IsGoodZone(band, score, s);
-            band.RecentScores.Add(score);
-            if (band.RecentScores.Count > ScoreHistory) band.RecentScores.RemoveAt(0);
-            if (!goodZone) return;
-
-            // Cue onset: Closeness at the moment decel reached the onset fraction of the limit.
-            if (onsetIndex >= 0 && all[onsetIndex].BandStartKmh == band.BandStartKmh)
-            {
-                double current = band.CueOnset ?? s.DefaultCueOnset;
-                band.CueOnset = Step(current, all[onsetIndex].Closeness, s);
-            }
-
-            // Cue peak: typical Closeness while holding near-peak decel cleanly.
-            double zoneBest = 0;
-            foreach (var x in all) if (!x.OverLimit && x.Decel > zoneBest) zoneBest = x.Decel;
-            var nearPeak = inBand.Where(x => !x.OverLimit
-                && x.Decel >= s.NearPeakFraction * Reference(profile, x.SpeedMs, s, zoneBest)).ToList();
-            if (nearPeak.Count > 0)
-            {
-                double current = band.CuePeak ?? s.DefaultCuePeak;
-                band.CuePeak = Step(current, nearPeak.Average(x => x.Closeness), s);
-            }
-
-            // Keep a usable ramp: onset must stay below peak.
-            double onset = band.CueOnset ?? s.DefaultCueOnset;
-            double peak = band.CuePeak ?? s.DefaultCuePeak;
-            if (band.CueOnset.HasValue) band.CueOnset = Clamp(onset, 0.1, 0.9);
-            if (band.CuePeak.HasValue) band.CuePeak = Clamp(peak, Math.Min(1.0, (band.CueOnset ?? s.DefaultCueOnset) + 0.05), 1.0);
+            return false;
         }
 
-        private static bool IsGoodZone(BandStats band, double score, BrakeCueSettings s)
+        /// <summary>
+        /// Car-wide grip: high-speed bands see one or two zones a lap, so on their own they would
+        /// take laps to notice rain or a drying line. A zone is evidence only when it shows the
+        /// limit itself: ABS / lockup at a different decel than learned (either way), or more
+        /// clean decel than any recent zone (more grip). Light braking proves nothing. Once the last few
+        /// zones agree, every band is rescaled at once, before this zone's own values are added.
+        /// </summary>
+        private static void UpdateGrip(CarProfile profile, List<List<ZoneSample>> groups, BrakeCueSettings s)
         {
-            if (band.Samples < s.MinSamplesPerBand) return false;
-            if (band.RecentScores.Count < Math.Min(s.MinSamplesPerBand, ScoreHistory) / 2) return false;
-            var sorted = band.RecentScores.OrderBy(x => x).ToList();
-            int idx = (int)Math.Floor(Clamp(s.GoodZonePercentile, 0, 1) * (sorted.Count - 1));
-            return score >= sorted[idx];
+            var ratios = new List<double>();
+            foreach (var inBand in groups)
+            {
+                var band = profile.FindBand(inBand[0].BandStartKmh);
+                if (band == null || band.Samples < s.MinSamplesPerBand) continue;
+                // Compare like with like: an ABS onset against learned ABS onsets.
+                if (LimitOnset(inBand, out double limitDecel, out _))
+                {
+                    if (band.LimitDecel > 0) ratios.Add(limitDecel / band.LimitDecel);
+                    continue;
+                }
+                // More grip only if it beats every recent zone: beating the robust pick happens
+                // by chance alone.
+                double best = band.RecentPeaks.Count > 0 ? band.RecentPeaks.Max() : 0;
+                double sustained = SustainedMax(inBand, x => !x.OverLimit && x.Brake >= HardBrakeMin);
+                if (best > 0 && sustained > best) ratios.Add(sustained / best);
+            }
+            if (ratios.Count == 0) return;
+
+            Push(profile.GripEvidence, Median(ratios), GripEvidenceZones);
+            if (profile.GripEvidence.Count < 2) return;
+
+            double scale = Median(profile.GripEvidence);
+            if (Math.Abs(scale - 1) < GripDeadband) return;
+            scale = Math.Max(1 - GripMaxStep, Math.Min(1 + GripMaxStep, scale));
+
+            foreach (var band in profile.Bands)
+            {
+                Rescale(band.RecentPeaks, scale);
+                Rescale(band.RecentLimitDecels, scale);
+                band.PeakDecel *= scale;
+                band.LimitDecel *= scale;
+            }
+            // The evidence was measured against the old values; restate it against the new ones.
+            Rescale(profile.GripEvidence, 1 / scale);
+            profile.Grip *= scale;
         }
 
-        private static double Step(double current, double target, BrakeCueSettings s)
+        private static void Rescale(List<double> xs, double scale)
         {
-            double step = s.LearningRate * (target - current);
-            step = Math.Max(-s.MaxStepPerZone, Math.Min(s.MaxStepPerZone, step));
-            return current + step;
+            for (int i = 0; i < xs.Count; i++) xs[i] *= scale;
+        }
+
+        private static void Push(List<double> recent, double value, int window)
+        {
+            recent.Add(value);
+            while (recent.Count > window) recent.RemoveAt(0);
+        }
+
+        /// <summary>The best recent zone but one, so a single spike (kerb, bump) is never the limit.</summary>
+        private static double SecondHighest(List<double> xs)
+        {
+            if (xs.Count < 2) return xs.Count == 1 ? xs[0] : 0;
+            var sorted = xs.OrderByDescending(x => x).ToList();
+            return sorted[1];
+        }
+
+        private static double Median(List<double> xs)
+        {
+            if (xs.Count == 0) return 0;
+            var sorted = xs.OrderBy(x => x).ToList();
+            int n = sorted.Count;
+            return n % 2 == 1 ? sorted[n / 2] : 0.5 * (sorted[n / 2 - 1] + sorted[n / 2]);
         }
 
         /// <summary>
@@ -231,9 +238,5 @@ namespace BrakeCue.Core
             return best;
         }
 
-        private static double Clamp(double v, double lo, double hi)
-        {
-            return v < lo ? lo : v > hi ? hi : v;
-        }
     }
 }

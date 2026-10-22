@@ -50,9 +50,10 @@
             <GroupBox Header="Haptic output" Style="{StaticResource Section}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Hint}"
-                               Text="One SimHub Custom effect plays both cues: strength [BrakeCue.HapticLevel], frequency [BrakeCue.HapticFrequency] with Force frequencies on. Run tools\Install-SimagicEffect.ps1 (SimHub closed) to set it up on the brake pedal. Simagic pedals play 10..50 Hz." />
+                               Text="Three signals, told apart by rhythm. Pressing: pulses that speed up, then a steady buzz at the limit. Releasing: a double pulse means ease off. Any time: a low thump means past the limit. One SimHub Custom effect plays them all: strength [BrakeCue.HapticLevel], frequency [BrakeCue.HapticFrequency] with Force frequencies on (tools\Install-SimagicEffect.ps1 sets this up). Simagic pedals play 10..50 Hz." />
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <Button Content="Test buzz" Padding="10,2" Click="OnTestBuzz" />
+                        <Button Content="Test approach" Padding="10,2" Click="OnTestApproach" />
+                        <Button Content="Test ease off" Padding="10,2" Margin="8,0,0,0" Click="OnTestEaseOff" />
                         <Button Content="Test thump" Padding="10,2" Margin="8,0,0,0" Click="OnTestThump" />
                     </StackPanel>
                     <StackPanel x:Name="HapticPanel" />
@@ -62,13 +63,16 @@
             <GroupBox Header="Cue shaping" Style="{StaticResource Section}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Hint}"
-                               Text="The cue is silent below the onset and at full strength at the peak (both in Closeness, 0..1). They are learned per car and speed band; tick Manual to pin a value. Learned values shown are for the current band." />
+                               Text="When the cue speaks, in Closeness (0..1, 1 = at the limit). These are a matter of feel and are not learned; the limit itself is." />
+                    <CheckBox x:Name="TrailCueBox" Content="Ease-off cue while releasing (double pulse)" Margin="0,0,0,6" />
                     <StackPanel x:Name="CuePanel" />
                 </StackPanel>
             </GroupBox>
 
             <GroupBox Header="Learning" Style="{StaticResource Section}">
                 <StackPanel>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="Every session (sim, car, track or session change) starts from scratch and learns the limit within a few corners. A car-wide grip factor follows rain, a drying line or cold tyres." />
                     <CheckBox x:Name="LearningEnabledBox" Content="Learn from telemetry" Margin="0,0,0,6" />
                     <CheckBox x:Name="TrailLayerBox" Content="Trail-braking layer (use learned per-band limit while holding / releasing)" Margin="0,0,0,6" />
                     <StackPanel x:Name="LearningPanel" />
@@ -79,7 +83,7 @@
                 <StackPanel x:Name="DetectionPanel" />
             </GroupBox>
 
-            <GroupBox Header="Learned data per car" Style="{StaticResource Section}">
+            <GroupBox Header="Learned data (this session for the active car, last session for others)" Style="{StaticResource Section}">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <TextBlock Text="Car" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -96,9 +100,6 @@
                             <DataGridTextColumn Header="ABS/lock decel" Binding="{Binding LimitDecel, StringFormat=F2}" />
                             <DataGridTextColumn Header="ABS/lock brake" Binding="{Binding LimitBrake, StringFormat=P0}" />
                             <DataGridTextColumn Header="Limit events" Binding="{Binding LimitSamples}" />
-                            <DataGridTextColumn Header="Cue onset" Binding="{Binding Onset}" />
-                            <DataGridTextColumn Header="Cue peak" Binding="{Binding Peak}" />
-                            <DataGridTextColumn Header="Avg score" Binding="{Binding Score, StringFormat=F2}" />
                         </DataGrid.Columns>
                     </DataGrid>
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0">

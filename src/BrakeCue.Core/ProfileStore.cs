@@ -41,7 +41,13 @@ namespace BrakeCue.Core
                     {
                         p.CarId = carId;
                         if (p.Bands == null) p.Bands = new List<BandStats>();
-                        foreach (var b in p.Bands) if (b.RecentScores == null) b.RecentScores = new List<double>();
+                        if (p.GripEvidence == null) p.GripEvidence = new List<double>();
+                        foreach (var b in p.Bands)
+                        {
+                            if (b.RecentPeaks == null) b.RecentPeaks = new List<double>();
+                            if (b.RecentLimitDecels == null) b.RecentLimitDecels = new List<double>();
+                            if (b.RecentLimitBrakes == null) b.RecentLimitBrakes = new List<double>();
+                        }
                         return p;
                     }
                 }

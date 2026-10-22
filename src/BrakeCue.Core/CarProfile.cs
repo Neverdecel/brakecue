@@ -24,14 +24,14 @@ namespace BrakeCue.Core
 
         public int LimitSamples { get; set; }
 
-        /// <summary>Learned Closeness at which the cue starts. Null until learned.</summary>
-        public double? CueOnset { get; set; }
+        /// <summary>Best sustained decel of the most recent zones, newest last.</summary>
+        public List<double> RecentPeaks { get; set; } = new List<double>();
 
-        /// <summary>Learned Closeness at which the cue is strongest. Null until learned.</summary>
-        public double? CuePeak { get; set; }
+        /// <summary>Decel at the most recent ABS / lockup onsets, newest last.</summary>
+        public List<double> RecentLimitDecels { get; set; } = new List<double>();
 
-        /// <summary>Scores of recent accepted zones, newest last, used to pick out the good ones.</summary>
-        public List<double> RecentScores { get; set; } = new List<double>();
+        /// <summary>Brake input at the most recent ABS / lockup onsets, newest last.</summary>
+        public List<double> RecentLimitBrakes { get; set; } = new List<double>();
 
         /// <summary>Best achievable decel in this band: the higher of the clean peak and the ABS onset.</summary>
         public double BestDecel()
@@ -42,15 +42,20 @@ namespace BrakeCue.Core
         public BandStats Clone()
         {
             var c = (BandStats)MemberwiseClone();
-            c.RecentScores = new List<double>(RecentScores);
+            c.RecentPeaks = new List<double>(RecentPeaks);
+            c.RecentLimitDecels = new List<double>(RecentLimitDecels);
+            c.RecentLimitBrakes = new List<double>(RecentLimitBrakes);
             return c;
         }
     }
 
-    /// <summary>Everything learned for one car, persisted as JSON.</summary>
+    /// <summary>
+    /// Everything learned for one car in the current session. Every session starts empty; the
+    /// file on disk is a record of the last session, never loaded back into the engine.
+    /// </summary>
     public class CarProfile
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         public int Version { get; set; } = CurrentVersion;
         public string CarId { get; set; } = "";
@@ -58,6 +63,12 @@ namespace BrakeCue.Core
         public int ZonesLearned { get; set; }
         public DateTime UpdatedUtc { get; set; }
         public List<BandStats> Bands { get; set; } = new List<BandStats>();
+
+        /// <summary>Grip relative to the start of the session's learning (1 = unchanged), for display.</summary>
+        public double Grip { get; set; } = 1.0;
+
+        /// <summary>Recent zones' measured limit relative to the learned one, newest last.</summary>
+        public List<double> GripEvidence { get; set; } = new List<double>();
 
         public CarProfile() { }
 
@@ -99,6 +110,7 @@ namespace BrakeCue.Core
         {
             var c = (CarProfile)MemberwiseClone();
             c.Bands = Bands.Select(b => b.Clone()).ToList();
+            c.GripEvidence = new List<double>(GripEvidence);
             return c;
         }
     }

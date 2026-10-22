@@ -18,6 +18,13 @@ namespace BrakeCue.Core
         private double _lastTime = double.NaN;
         private double _overLimitUntil = double.NegativeInfinity;
         private bool _muted;
+        private readonly HapticPattern _pattern = new HapticPattern();
+        private double _lastCloseness = double.NaN;
+        private double _lastPredictTime;
+        private double _closenessRate;
+
+        private const double RateSmoothing = 0.3;
+        private const double ReleaseDrop = 0.05; // pedal this far below the zone's peak = releasing
 
         public CueEngine(BrakeCueSettings settings)
         {
@@ -90,8 +97,8 @@ namespace BrakeCue.Core
             State.LearnedLimit = LimitModel.LimitDecel(Profile, speedMs, _s);
             State.LearnedLimitBrake = LimitModel.LimitBrake(Profile, speedMs, _s);
             State.LearnedWeight = State.LearnedLimit > 0 ? LimitModel.Weight(Profile, speedMs, _s) : 0;
-            State.CueOnset = EffectiveOnset(stats);
-            State.CuePeak = Math.Max(State.CueOnset + 0.01, EffectivePeak(stats));
+            State.CueOnset = _s.CueOnset;
+            State.CuePeak = Math.Max(State.CueOnset + 0.01, _s.CuePeak);
 
             bool overLimit;
             double closeness;
@@ -109,8 +116,12 @@ namespace BrakeCue.Core
             if (State.OverLimit) closeness = 1;
 
             State.Closeness = closeness;
-            State.CueIntensity = State.OverLimit ? 0 : Shape(closeness, State.CueOnset, State.CuePeak);
-            UpdateHaptic();
+            State.PredictedCloseness = Predict(x.Time, closeness);
+            State.CueIntensity = State.OverLimit ? 0 : Shape(State.PredictedCloseness, State.CueOnset, State.CuePeak);
+            State.Signal = PickSignal(x);
+            _pattern.Render(State.Signal, State.CueIntensity, x.Time, _s);
+            State.HapticLevel = _pattern.Level;
+            State.HapticFrequency = _pattern.Frequency;
 
             _zone.Record(new ZoneSample
             {
@@ -218,54 +229,61 @@ namespace BrakeCue.Core
             State.Source = SignalSource.None;
             _overLimitUntil = double.NegativeInfinity;
             _muted = false;
-            UpdateHaptic();
+            _lastCloseness = double.NaN;
+            _closenessRate = 0;
+            State.PredictedCloseness = 0;
+            State.Signal = CueSignal.None;
+            _pattern.Reset(_s);
+            State.HapticLevel = _pattern.Level;
+            State.HapticFrequency = _pattern.Frequency;
         }
 
         /// <summary>
-        /// Folds buzz and thump into the one strength + frequency pair a single SimHub effect plays,
-        /// so the device never averages two frequencies together.
+        /// Where Closeness will be <see cref="BrakeCueSettings.CueLeadTimeSec"/> from now at the current
+        /// rate of approach. Feeling a vibration and reacting to it takes ~150–250 ms, plus SimHub and
+        /// pedal latency, so a cue on the present always lands late on the initial hit.
+        /// Only approaching counts: backing off never brings the cue forward.
         /// </summary>
-        private void UpdateHaptic()
+        private double Predict(double time, double closeness)
         {
-            if (_muted)
+            if (!double.IsNaN(_lastCloseness) && time > _lastPredictTime)
             {
-                State.HapticLevel = 0;
-                State.HapticFrequency = _s.BuzzFrequencyHz;
+                double rate = (closeness - _lastCloseness) / (time - _lastPredictTime);
+                _closenessRate += RateSmoothing * (rate - _closenessRate);
             }
-            else if (State.OverLimit)
-            {
-                State.HapticLevel = Clamp100(_s.ThumpStrength);
-                State.HapticFrequency = _s.ThumpFrequencyHz;
-            }
-            else
-            {
-                State.HapticLevel = State.CueIntensity * Clamp100(_s.BuzzStrength);
-                State.HapticFrequency = _s.BuzzFrequencyHz;
-            }
-        }
-
-        private static double Clamp100(double v)
-        {
-            return v < 0 ? 0 : v > 100 ? 100 : v;
-        }
-
-        public double EffectiveOnset(BandStats band)
-        {
-            if (_s.OverrideCueOnset) return _s.ManualCueOnset;
-            if (band != null && band.Samples >= _s.MinSamplesPerBand && band.CueOnset.HasValue) return band.CueOnset.Value;
-            return _s.DefaultCueOnset;
-        }
-
-        public double EffectivePeak(BandStats band)
-        {
-            if (_s.OverrideCuePeak) return _s.ManualCuePeak;
-            if (band != null && band.Samples >= _s.MinSamplesPerBand && band.CuePeak.HasValue) return band.CuePeak.Value;
-            return _s.DefaultCuePeak;
+            _lastCloseness = closeness;
+            _lastPredictTime = time;
+            return Clamp01(closeness + Math.Max(0, _closenessRate) * _s.CueLeadTimeSec);
         }
 
         /// <summary>
-        /// Maps Closeness onto cue strength: silent below onset, smooth rise to full at peak.
-        /// Smoothstep keeps the start gentle, since a sudden step reads as an event, not a level.
+        /// One signal per phase of the stop, so they never compete. While applying: approach pulses,
+        /// then a steady buzz at the limit. While releasing: silent unless the pedal is too much for
+        /// the falling grip (ease off). Over the limit wins everywhere. Small hysteresis keeps a value
+        /// hovering on a boundary from flicking between two patterns.
+        /// </summary>
+        private CueSignal PickSignal(TelemetrySample x)
+        {
+            if (_muted) return CueSignal.None;
+            if (State.OverLimit) return CueSignal.OverLimit;
+
+            bool releasing = x.Brake < Math.Max(_zone.MaxBrake, x.Brake) - ReleaseDrop;
+            if (releasing)
+            {
+                if (!_s.TrailCueEnabled || State.LearnedLimitBrake <= 0) return CueSignal.None;
+                double ratio = x.Brake / State.LearnedLimitBrake;
+                double enter = State.Signal == CueSignal.EaseOff ? _s.TrailWarnRatio - 0.05 : _s.TrailWarnRatio;
+                return ratio >= enter ? CueSignal.EaseOff : CueSignal.None;
+            }
+
+            double atLimit = State.Signal == CueSignal.AtLimit ? 0.9 : 1.0;
+            if (State.CueIntensity >= atLimit) return CueSignal.AtLimit;
+            return State.CueIntensity > 0 ? CueSignal.Approach : CueSignal.None;
+        }
+
+        /// <summary>
+        /// Maps Closeness onto cue progress: 0 below onset, smooth rise to 1 at peak. It sets the
+        /// approach pulse rate; smoothstep keeps the start gentle, so the first pulses ease in.
         /// </summary>
         public static double Shape(double closeness, double onset, double peak)
         {

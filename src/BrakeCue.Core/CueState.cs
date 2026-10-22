@@ -26,13 +26,19 @@ namespace BrakeCue.Core
         /// <summary>0..1, how close the driver is to the grip limit (1 = at the optimum).</summary>
         public double Closeness;
 
-        /// <summary>Closeness shaped by the cue onset/peak: 0 below onset, 1 at peak, 0 while over the limit.</summary>
+        /// <summary>Closeness a moment ahead (the cue's lead time), from the current rate of approach.</summary>
+        public double PredictedCloseness;
+
+        /// <summary>Predicted closeness shaped by the cue onset/peak: 0 below onset, 1 at peak, 0 while over the limit.</summary>
         public double CueIntensity;
+
+        /// <summary>What the pedal is saying right now.</summary>
+        public CueSignal Signal;
 
         /// <summary>Past the limit (ABS / lockup / over the brake threshold).</summary>
         public bool OverLimit;
 
-        /// <summary>0..100 strength for a single SimHub effect: the buzz while approaching, the thump while over the limit.</summary>
+        /// <summary>0..100 strength for the single SimHub effect, already pulsed by <see cref="Signal"/>'s rhythm.</summary>
         public double HapticLevel;
 
         /// <summary>Frequency (Hz) that goes with <see cref="HapticLevel"/>: the buzz or the thump frequency.</summary>

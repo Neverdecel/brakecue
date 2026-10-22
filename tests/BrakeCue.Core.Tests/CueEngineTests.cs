@@ -77,17 +77,45 @@ namespace BrakeCue.Core.Tests
 
             Assert.All(states.Where(x => x.OverLimit), x =>
             {
+                Assert.Equal(CueSignal.OverLimit, x.Signal);
                 Assert.Equal(90, x.HapticLevel);
                 Assert.Equal(15, x.HapticFrequency);
             });
-            var buzzing = states.Where(x => !x.OverLimit && x.CueIntensity > 0).ToList();
+            // The buzz never varies in strength: it is on or off, and rhythm carries the meaning.
+            var buzzing = states.Where(x => x.Signal == CueSignal.Approach || x.Signal == CueSignal.AtLimit).ToList();
             Assert.NotEmpty(buzzing);
             Assert.All(buzzing, x =>
             {
-                Assert.Equal(x.CueIntensity * 80, x.HapticLevel, 6);
+                Assert.Contains(x.HapticLevel, new[] { 0.0, 80.0 });
                 Assert.Equal(45, x.HapticFrequency);
             });
             Assert.Equal(0, states.Last().HapticLevel);
+        }
+
+        [Fact]
+        public void LeadTimeBringsTheCueForward()
+        {
+            int FirstPulse(double lead)
+            {
+                var car = new SimCar();
+                var states = Run(NewEngine(new BrakeCueSettings { CueLeadTimeSec = lead }), car.Zone(200, 0.98, rampSec: 0.6));
+                return states.FindIndex(x => x.Signal != CueSignal.None);
+            }
+            int now = FirstPulse(0), ahead = FirstPulse(0.2);
+            Assert.True(ahead >= 0 && now >= 0, $"now {now} ahead {ahead}");
+            Assert.True(ahead < now, $"now {now} ahead {ahead}");
+        }
+
+        [Fact]
+        public void ReleasingIsQuietUnlessTooMuchPedal()
+        {
+            // No learned limit pedal yet, so nothing can be "too much": the release must be silent.
+            var car = new SimCar();
+            var states = Run(NewEngine(), car.Zone(200, 0.98, trailKmh: 120, trailSec: 1.5));
+            int peak = states.FindIndex(x => x.Signal == CueSignal.AtLimit || x.Signal == CueSignal.Approach);
+            Assert.True(peak >= 0);
+            var release = states.Skip(states.Count - (int)(1.2 * SimCar.Hz)).ToList();
+            Assert.All(release, x => Assert.Equal(CueSignal.None, x.Signal));
         }
 
         [Fact]
@@ -197,13 +225,13 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
-        public void ManualOverrideWinsOverLearned()
+        public void CueThresholdsComeFromSettings()
         {
-            var s = new BrakeCueSettings { OverrideCueOnset = true, ManualCueOnset = 0.33, MinSamplesPerBand = 1 };
+            var s = new BrakeCueSettings { CueOnset = 0.33, CuePeak = 0.8 };
             var e = NewEngine(s);
-            var band = new BandStats { Samples = 10, CueOnset = 0.7, CuePeak = 0.9 };
-            Assert.Equal(0.33, e.EffectiveOnset(band));
-            Assert.Equal(0.9, e.EffectivePeak(band));
+            e.Update(new TelemetrySample { Time = 0, Brake = 0.5, SpeedMs = 40, LongAccel = -5 });
+            Assert.Equal(0.33, e.State.CueOnset);
+            Assert.Equal(0.8, e.State.CuePeak);
         }
     }
 }

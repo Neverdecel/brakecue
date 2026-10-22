@@ -21,19 +21,21 @@ namespace BrakeCuePlugin
     {
         private const string SettingsName = "GeneralSettings";
         private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(30);
-        private static readonly TimeSpan TestDuration = TimeSpan.FromSeconds(1.5);
 
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly IRacingTelemetry _iracing = new IRacingTelemetry();
         private CueEngine _engine;
         private ProfileStore _store;
         private string _carId = "";
+        private string _sessionKey;
         private bool _dirty;
         private bool _wasRunning;
         private TimeSpan _lastSave;
         private Task _pendingSave = Task.FromResult(0);
+        private readonly HapticPattern _testPattern = new HapticPattern();
+        private TimeSpan _testStart;
         private TimeSpan _testUntil;
-        private bool _testThump;
+        private CueSignal _testSignal;
 
         public BrakeCueSettings Settings { get; private set; }
 
@@ -56,13 +58,16 @@ namespace BrakeCuePlugin
         {
             SimHub.Logging.Current.Info("BrakeCue: starting");
             Settings = this.ReadCommonSettings<BrakeCueSettings>(SettingsName, () => new BrakeCueSettings());
+            Settings.Migrate();
             _store = new ProfileStore(DataFolder());
             _engine = new CueEngine(Settings);
             _engine.ZoneFinished += r => { if (r.Learned) _dirty = true; };
 
             var st = _engine.State;
             this.AttachDelegate("Closeness", () => st.Closeness);
+            this.AttachDelegate("PredictedCloseness", () => st.PredictedCloseness);
             this.AttachDelegate("CueIntensity", () => st.CueIntensity);
+            this.AttachDelegate("Signal", () => st.Signal.ToString());
             this.AttachDelegate("OverLimit", () => st.OverLimit);
             this.AttachDelegate("InZone", () => st.InZone);
             this.AttachDelegate("Source", () => st.Source.ToString());
@@ -80,29 +85,46 @@ namespace BrakeCuePlugin
             this.AttachDelegate("ZonesLearned", () => st.ZonesLearned);
             this.AttachDelegate("CueOnset", () => st.CueOnset);
             this.AttachDelegate("CuePeak", () => st.CuePeak);
+            this.AttachDelegate("Grip", () => _engine.Profile?.Grip ?? 1.0);
             this.AttachDelegate("CarId", () => _carId);
 
             // The one pair the SimHub effect reads; a running test overrides the engine.
-            this.AttachDelegate("HapticLevel", () => TestActive ? (_testThump ? Settings.ThumpStrength : Settings.BuzzStrength) : st.HapticLevel);
-            this.AttachDelegate("HapticFrequency", () => TestActive ? (_testThump ? Settings.ThumpFrequencyHz : Settings.BuzzFrequencyHz) : st.HapticFrequency);
+            this.AttachDelegate("HapticLevel", () => TestActive ? _testPattern.Level : st.HapticLevel);
+            this.AttachDelegate("HapticFrequency", () => TestActive ? _testPattern.Frequency : st.HapticFrequency);
 
             this.AddAction("ResetCurrentCar", (pm, name) => ResetCar(_carId));
             this.AddAction("ToggleLearning", (pm, name) => Settings.LearningEnabled = !Settings.LearningEnabled);
-            this.AddAction("TestBuzz", (pm, name) => StartTest(thump: false));
-            this.AddAction("TestThump", (pm, name) => StartTest(thump: true));
+            this.AddAction("TestApproach", (pm, name) => StartTest(CueSignal.Approach));
+            this.AddAction("TestEaseOff", (pm, name) => StartTest(CueSignal.EaseOff));
+            this.AddAction("TestThump", (pm, name) => StartTest(CueSignal.OverLimit));
         }
 
         private bool TestActive => _clock.Elapsed < _testUntil;
 
-        /// <summary>Plays the buzz or thump on the pedal for a moment, in or out of a game.</summary>
-        internal void StartTest(bool thump)
+        /// <summary>
+        /// Plays one signal on the pedal, in or out of a game, through the same pattern code as on
+        /// track. Approach sweeps from the first slow pulses into the steady buzz.
+        /// </summary>
+        internal void StartTest(CueSignal signal)
         {
-            _testThump = thump;
-            _testUntil = _clock.Elapsed + TestDuration;
+            _testSignal = signal;
+            _testStart = _clock.Elapsed;
+            double seconds = signal == CueSignal.Approach ? 2.5 : signal == CueSignal.EaseOff ? 1.35 : 1.0;
+            _testUntil = _testStart + TimeSpan.FromSeconds(seconds);
+        }
+
+        private void RenderTest()
+        {
+            double t = (_clock.Elapsed - _testStart).TotalSeconds;
+            CueSignal signal = _testSignal;
+            if (signal == CueSignal.Approach && t >= 2.0) signal = CueSignal.AtLimit;
+            _testPattern.Render(signal, t / 2.0, _clock.Elapsed.TotalSeconds, Settings);
         }
 
         public void DataUpdate(PluginManager pluginManager, ref GameData data)
         {
+            if (TestActive) RenderTest();
+
             bool running = data.GameRunning && !data.GamePaused && data.NewData != null
                 && string.Equals(data.GameName, IRacingTelemetry.GameName, StringComparison.OrdinalIgnoreCase);
             CurrentGame = data.GameName ?? "";
@@ -120,8 +142,9 @@ namespace BrakeCuePlugin
             _wasRunning = true;
 
             string car = IRacingTelemetry.CarKey(data.NewData);
-            if (!string.Equals(car, _carId, StringComparison.Ordinal))
-                SwitchCar(car);
+            string session = IRacingTelemetry.SessionKey(pluginManager, data.NewData, car);
+            if (!string.Equals(session, _sessionKey, StringComparison.Ordinal))
+                StartSession(car, session);
 
             var sample = _iracing.Read(pluginManager, data.NewData, _clock.Elapsed.TotalSeconds);
             lock (_engine.SyncRoot)
@@ -193,14 +216,21 @@ namespace BrakeCuePlugin
             lock (_engine.SyncRoot) return _engine.State.Clone();
         }
 
-        private void SwitchCar(string car)
+        /// <summary>
+        /// Every session (car, track, session or sim change) starts from the baseline: nothing
+        /// learned. Grip changes with sim, car, track and conditions, so earlier sessions are not a
+        /// reliable guide; the engine relearns within a few corners. The previous session's data
+        /// stays on disk as a record, but is never loaded back.
+        /// </summary>
+        private void StartSession(string car, string session)
         {
             FlushSave();
-            CarProfile profile = string.IsNullOrEmpty(car) ? null : _store.Load(car, Settings.SpeedBandWidthKmh);
+            CarProfile profile = string.IsNullOrEmpty(car) ? null : new CarProfile(car, Settings.SpeedBandWidthKmh);
             lock (_engine.SyncRoot) _engine.SetProfile(profile);
             _carId = car;
+            _sessionKey = session;
             _dirty = false;
-            SimHub.Logging.Current.Info("BrakeCue: car " + (string.IsNullOrEmpty(car) ? "(unknown, learning off)" : car));
+            SimHub.Logging.Current.Info("BrakeCue: new session, learning from scratch: " + session);
             CarChanged?.Invoke();
         }
 

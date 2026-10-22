@@ -18,8 +18,6 @@ namespace BrakeCuePlugin
 
         private readonly BrakeCue _plugin;
         private readonly DispatcherTimer _timer;
-        private TextBlock _learnedOnset;
-        private TextBlock _learnedPeak;
         private int _tick;
 
         /// <summary>One row of the per-car band table.</summary>
@@ -32,9 +30,6 @@ namespace BrakeCuePlugin
             public double LimitDecel { get; set; }
             public double LimitBrake { get; set; }
             public int LimitSamples { get; set; }
-            public string Onset { get; set; }
-            public string Peak { get; set; }
-            public double Score { get; set; }
         }
 
         public SettingsControl()
@@ -51,24 +46,22 @@ namespace BrakeCuePlugin
             Bind(TrailLayerBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.TrailLayerEnabled));
 
             AddNumber(HapticPanel, "Buzz frequency (Hz)", nameof(BrakeCueSettings.BuzzFrequencyHz), "Approaching the limit. Higher feels finer.");
-            AddNumber(HapticPanel, "Buzz strength (0..100)", nameof(BrakeCueSettings.BuzzStrength), "At the cue peak; it fades in from the onset.");
+            AddNumber(HapticPanel, "Buzz strength (0..100)", nameof(BrakeCueSettings.BuzzStrength), "Pulses and steady buzz alike; the meaning is in the rhythm.");
             AddNumber(HapticPanel, "Thump frequency (Hz)", nameof(BrakeCueSettings.ThumpFrequencyHz), "Past the limit (ABS / lockup). Keep it well below the buzz.");
             AddNumber(HapticPanel, "Thump strength (0..100)", nameof(BrakeCueSettings.ThumpStrength), "");
             AddNumber(HapticPanel, "Silent below (m/s)", nameof(BrakeCueSettings.MinCueSpeedMs), "No cue at a crawl (8 m/s ≈ 29 km/h); the cue is also always silent in the pit lane.");
 
-            _learnedOnset = AddCueRow(CuePanel, "Cue onset", nameof(BrakeCueSettings.OverrideCueOnset), nameof(BrakeCueSettings.ManualCueOnset));
-            _learnedPeak = AddCueRow(CuePanel, "Cue peak", nameof(BrakeCueSettings.OverrideCuePeak), nameof(BrakeCueSettings.ManualCuePeak));
-            AddNumber(CuePanel, "Default onset", nameof(BrakeCueSettings.DefaultCueOnset), "Used until a band has enough zones to learn its own.");
-            AddNumber(CuePanel, "Default peak", nameof(BrakeCueSettings.DefaultCuePeak), "Used until a band has enough zones to learn its own.");
+            AddNumber(CuePanel, "Cue onset", nameof(BrakeCueSettings.CueOnset), "Closeness (0..1) at which the approach pulses start.");
+            AddNumber(CuePanel, "Cue peak", nameof(BrakeCueSettings.CuePeak), "Closeness at which the pulses become a steady buzz: you are at the limit.");
+            AddNumber(CuePanel, "Lead time (s)", nameof(BrakeCueSettings.CueLeadTimeSec), "How far ahead the cue looks, to cover your reaction time and pedal latency.");
+            Bind(TrailCueBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.TrailCueEnabled));
+            AddNumber(CuePanel, "Ease-off ratio", nameof(BrakeCueSettings.TrailWarnRatio), "While releasing: pedal relative to the learned ABS pedal at this speed that triggers the double pulse.");
 
-            AddNumber(LearningPanel, "Learning rate", nameof(BrakeCueSettings.LearningRate), "Fraction of the way a cue threshold moves towards a good zone's value.");
-            AddNumber(LearningPanel, "Max step per zone", nameof(BrakeCueSettings.MaxStepPerZone), "Hard cap on threshold change per zone.");
-            AddNumber(LearningPanel, "Min zones per band", nameof(BrakeCueSettings.MinSamplesPerBand), "Before this, a band uses defaults and the gain-based Closeness only.");
+            AddNumber(LearningPanel, "Learning window (zones)", nameof(BrakeCueSettings.LearningWindow), "Recent zones per band the learned limit comes from. Smaller follows changing grip faster.");
+            AddNumber(LearningPanel, "Min zones per band", nameof(BrakeCueSettings.MinSamplesPerBand), "Before this, a band uses the gain-based Closeness only.");
             AddNumber(LearningPanel, "Full-trust zones", nameof(BrakeCueSettings.FullTrustSamples), "Zones at which the learned limit fully replaces the gain-based Closeness.");
             AddNumber(LearningPanel, "Speed band width (km/h)", nameof(BrakeCueSettings.SpeedBandWidthKmh), "Applies on the next car load. A car learned with another width starts over (old file kept as .bak).");
-            AddNumber(LearningPanel, "Good-zone percentile", nameof(BrakeCueSettings.GoodZonePercentile), "Only zones scoring at or above this share of the band's recent zones adjust the cue.");
             AddNumber(LearningPanel, "Near-peak fraction", nameof(BrakeCueSettings.NearPeakFraction), "Decel at or above this fraction of the limit counts as 'near peak' when scoring a zone.");
-            AddNumber(LearningPanel, "Onset decel fraction", nameof(BrakeCueSettings.OnsetDecelFraction), "Where in the stop the cue onset is sampled from.");
 
             AddNumber(DetectionPanel, "Zone start brake", nameof(BrakeCueSettings.ZoneStartBrake), "Brake input (0..1) that starts a braking zone.");
             AddNumber(DetectionPanel, "Zone end brake", nameof(BrakeCueSettings.ZoneEndBrake), "Brake input (0..1) that ends it.");
@@ -126,29 +119,16 @@ namespace BrakeCuePlugin
             LiveDetails.Text = string.Format(CultureInfo.CurrentCulture,
                 "Source {0,-13} In zone {1,-5}  Decel {2,6:F1} m/s²  Gain {3,6:F1} / peak {4,6:F1}\n" +
                 "Band {5,4} km/h  Zones {6,4}  Learned limit {7,5:F1} m/s² @ {8:P0} pedal  Weight {9:F2}  Trail {10:F2}\n" +
-                "Onset {11:F2}  Peak {12:F2}  Last zone score {13:F2} {14}  Zones learned {15}",
+                "Signal {16,-9} Predicted {17:F2}  Grip {18:F2}  Last zone score {13:F2} {14}  Zones learned {15}",
                 st.Source, st.InZone, st.Decel, st.DecelGain, st.PeakGain,
                 st.SpeedBand, st.BandSamples, st.LearnedLimit, st.LearnedLimitBrake, st.LearnedWeight, st.TrailRatio,
                 st.CueOnset, st.CuePeak, st.ZoneScore,
                 string.IsNullOrEmpty(st.LastZoneRejectReason) ? "" : "(not learned: " + st.LastZoneRejectReason + ")",
-                st.ZonesLearned);
-
-            _learnedOnset.Text = "learned here: " + LearnedText(st, b => b.CueOnset);
-            _learnedPeak.Text = "learned here: " + LearnedText(st, b => b.CuePeak);
+                st.ZonesLearned, st.Signal, st.PredictedCloseness, _plugin.Engine.Profile?.Grip ?? 1.0);
 
             // The band table changes only when a zone ends; refreshing it every 2 s is plenty.
             if (++_tick % 20 == 0 && CarBox.SelectedItem as string == _plugin.CurrentCarId)
                 RefreshBands();
-        }
-
-        private string LearnedText(CueState st, Func<BandStats, double?> pick)
-        {
-            if (string.IsNullOrEmpty(_plugin.CurrentCarId)) return "—";
-            var p = _plugin.SnapshotProfile(_plugin.CurrentCarId);
-            var b = p?.FindBand(st.SpeedBand);
-            if (b == null || !pick(b).HasValue) return "—";
-            string v = pick(b).Value.ToString("F2", CultureInfo.CurrentCulture);
-            return b.Samples >= _plugin.Settings.MinSamplesPerBand ? v : v + " (not enough zones yet)";
         }
 
         private void RefreshCars()
@@ -176,7 +156,6 @@ namespace BrakeCuePlugin
             }
 
             var p = _plugin.SnapshotProfile(car);
-            int minSamples = _plugin.Settings.MinSamplesPerBand;
             BandGrid.ItemsSource = p.Bands.Select(b => new BandRow
             {
                 BandStartKmh = b.BandStartKmh,
@@ -186,19 +165,9 @@ namespace BrakeCuePlugin
                 LimitDecel = b.LimitDecel,
                 LimitBrake = b.LimitBrake,
                 LimitSamples = b.LimitSamples,
-                Onset = Format(b.CueOnset, b.Samples >= minSamples),
-                Peak = Format(b.CuePeak, b.Samples >= minSamples),
-                Score = b.RecentScores.Count > 0 ? b.RecentScores.Average() : 0,
             }).ToList();
-            CarSummary.Text = string.Format(CultureInfo.CurrentCulture, "{0} zones learned, {1} km/h bands{2}.",
-                p.ZonesLearned, p.SpeedBandWidthKmh, car == _plugin.CurrentCarId ? ", active car" : "");
-        }
-
-        private static string Format(double? v, bool trusted)
-        {
-            if (!v.HasValue) return "—";
-            string s = v.Value.ToString("F2", CultureInfo.CurrentCulture);
-            return trusted ? s : s + " *";
+            CarSummary.Text = string.Format(CultureInfo.CurrentCulture, "{0} zones learned, {1} km/h bands, grip {2:F2}{3}.",
+                p.ZonesLearned, p.SpeedBandWidthKmh, p.Grip, car == _plugin.CurrentCarId ? ", this session" : ", last session");
         }
 
         private void OnCarSelected(object sender, SelectionChangedEventArgs e)
@@ -206,14 +175,19 @@ namespace BrakeCuePlugin
             RefreshBands();
         }
 
-        private void OnTestBuzz(object sender, RoutedEventArgs e)
+        private void OnTestApproach(object sender, RoutedEventArgs e)
         {
-            _plugin?.StartTest(thump: false);
+            _plugin?.StartTest(CueSignal.Approach);
+        }
+
+        private void OnTestEaseOff(object sender, RoutedEventArgs e)
+        {
+            _plugin?.StartTest(CueSignal.EaseOff);
         }
 
         private void OnTestThump(object sender, RoutedEventArgs e)
         {
-            _plugin?.StartTest(thump: true);
+            _plugin?.StartTest(CueSignal.OverLimit);
         }
 
         private void OnRefreshCars(object sender, RoutedEventArgs e)
@@ -280,35 +254,6 @@ namespace BrakeCuePlugin
             Grid.SetColumn(help, 2);
             row.Children.Add(help);
             panel.Children.Add(row);
-        }
-
-        /// <summary>Learned value (read-only) next to a manual override checkbox and value.</summary>
-        private TextBlock AddCueRow(Panel panel, string label, string overridePath, string manualPath)
-        {
-            var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
-
-            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
-
-            var learned = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 };
-            Grid.SetColumn(learned, 1);
-            row.Children.Add(learned);
-
-            var manual = new CheckBox { Content = "Manual", VerticalAlignment = VerticalAlignment.Center };
-            Bind(manual, CheckBox.IsCheckedProperty, overridePath);
-            Grid.SetColumn(manual, 2);
-            row.Children.Add(manual);
-
-            var box = NumberBox(manualPath);
-            box.SetBinding(IsEnabledProperty, new Binding("IsChecked") { Source = manual });
-            Grid.SetColumn(box, 3);
-            row.Children.Add(box);
-
-            panel.Children.Add(row);
-            return learned;
         }
     }
 }

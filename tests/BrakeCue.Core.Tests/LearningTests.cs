@@ -62,40 +62,55 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
-        public void SingleBadZoneBarelyMovesTheFeel()
+        public void SingleOddZoneDoesNotDecideTheLimit()
         {
             var car = new SimCar();
             var p = new CarProfile("gt3", 40);
             var s = new BrakeCueSettings();
             var e = Train(car, p, s, 30, i => 0.97);
 
-            var before = p.Bands.ToDictionary(b => b.BandStartKmh, b => (b.CueOnset, b.CuePeak, b.BestDecel()));
+            var before = p.Bands.ToDictionary(b => b.BandStartKmh, b => b.BestDecel());
 
             // One terrible stop: stab way past the limit.
             foreach (var x in car.Zone(200, 2.0, rampSec: 0.05)) e.Update(x);
 
             foreach (var b in p.Bands.Where(b => before.ContainsKey(b.BandStartKmh)))
-            {
-                var old = before[b.BandStartKmh];
-                if (old.CueOnset.HasValue) Assert.InRange(b.CueOnset.Value - old.CueOnset.Value, -s.MaxStepPerZone - 1e-9, s.MaxStepPerZone + 1e-9);
-                if (old.CuePeak.HasValue) Assert.InRange(b.CuePeak.Value - old.CuePeak.Value, -s.MaxStepPerZone - 1e-9, s.MaxStepPerZone + 1e-9);
-                Assert.InRange(b.BestDecel(), 0.9 * old.Item3, 1.1 * old.Item3);
-            }
+                Assert.InRange(b.BestDecel(), 0.9 * before[b.BandStartKmh], 1.1 * before[b.BandStartKmh]);
         }
 
         [Fact]
-        public void ThresholdsLearnOnlyAfterMinimumSamples()
+        public void LimitFollowsGripChangesWithinAFewZones()
+        {
+            var p = new CarProfile("gt3", 40);
+            var s = new BrakeCueSettings();
+            var dry = new SimCar();
+            var wet = new SimCar { MechanicalGrip = 8.5, DownforcePerV2 = 0.0008 };
+            double v = 180 / 3.6;
+            Func<int, double> pedal = i => i % 3 == 0 ? 1.2 : 0.97;
+
+            Train(dry, p, s, 24, pedal);
+            Assert.InRange(LimitModel.LimitDecel(p, v, s), 0.9 * dry.PeakDecel(v), 1.1 * dry.PeakDecel(v));
+
+            // Rain: about two laps of four braking zones each.
+            Train(wet, p, s, 8, pedal);
+            Assert.InRange(LimitModel.LimitDecel(p, v, s), 0.9 * wet.PeakDecel(v), 1.1 * wet.PeakDecel(v));
+
+            // And back to dry just as quickly.
+            Train(dry, p, s, 8, pedal);
+            Assert.InRange(LimitModel.LimitDecel(p, v, s), 0.9 * dry.PeakDecel(v), 1.1 * dry.PeakDecel(v));
+        }
+
+        [Fact]
+        public void LearnedLimitIsUnusedUntilMinimumSamples()
         {
             var car = new SimCar();
             var p = new CarProfile("gt3", 40);
-            var s = new BrakeCueSettings { MinSamplesPerBand = 8 };
-            Train(car, p, s, 5, i => 0.97);
-            Assert.All(p.Bands, b => Assert.Null(b.CueOnset));
+            var s = new BrakeCueSettings { MinSamplesPerBand = 3 };
+            Train(car, p, s, 1, i => 0.97);
+            Assert.Equal(0, LimitModel.LimitDecel(p, 180 / 3.6, s));
 
-            Train(car, p, s, 30, i => 0.97);
-            Assert.Contains(p.Bands, b => b.CuePeak.HasValue);
-            Assert.All(p.Bands.Where(b => b.CueOnset.HasValue), b => Assert.InRange(b.CueOnset.Value, 0.1, 0.9));
-            Assert.All(p.Bands.Where(b => b.CuePeak.HasValue), b => Assert.True(b.CuePeak.Value > (b.CueOnset ?? s.DefaultCueOnset)));
+            Train(car, p, s, 8, i => 0.97);
+            Assert.True(LimitModel.LimitDecel(p, 180 / 3.6, s) > 0);
         }
 
         [Fact]
@@ -145,6 +160,26 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
+        public void EaseOffWhenTrailPedalOutgrowsTheFallingGrip()
+        {
+            var car = new SimCar();
+            var p = new CarProfile("gt3", 40);
+            var s = new BrakeCueSettings();
+            var e = Train(car, p, s, 80, i => i % 2 == 0 ? 1.2 : 0.97);
+            double slowLimitPedal = LimitModel.LimitBrake(p, 100 / 3.6, s);
+            Assert.True(slowLimitPedal > 0);
+
+            // Hard on the brake at 180, then release only a little: by 100 km/h that pedal is
+            // more than the grip there allows.
+            double t = 3000;
+            double held = slowLimitPedal * 1.02;
+            e.Update(new TelemetrySample { Time = t, Brake = held + 0.1, SpeedMs = 180 / 3.6, LongAccel = -12, AbsAvailable = true });
+            for (int i = 1; i <= 3; i++)
+                e.Update(new TelemetrySample { Time = t + i * 0.02, Brake = held, SpeedMs = 100 / 3.6, LongAccel = -8, AbsAvailable = true });
+            Assert.Equal(CueSignal.EaseOff, e.State.Signal);
+        }
+
+        [Fact]
         public void ProfilesRoundTripAndResetOnBandWidthChange()
         {
             string dir = Path.Combine(Path.GetTempPath(), "brakecue-tests-" + Guid.NewGuid().ToString("N"));
@@ -153,14 +188,14 @@ namespace BrakeCue.Core.Tests
                 var store = new ProfileStore(dir);
                 var p = new CarProfile("cars/ferrari 296 gt3", 40);
                 var b = p.GetOrAddBand(160);
-                b.Samples = 12; b.PeakDecel = 17.5; b.CueOnset = 0.62; b.RecentScores.Add(0.4);
+                b.Samples = 12; b.PeakDecel = 17.5; b.RecentPeaks.Add(17.5);
                 store.Save(p);
 
                 Assert.Equal(new[] { "cars/ferrari 296 gt3" }, store.ListCars());
                 var loaded = store.Load("cars/ferrari 296 gt3", 40);
                 Assert.Equal(12, loaded.FindBand(160).Samples);
-                Assert.Equal(0.62, loaded.FindBand(160).CueOnset);
-                Assert.Null(loaded.FindBand(160).CuePeak);
+                Assert.Equal(new[] { 17.5 }, loaded.FindBand(160).RecentPeaks);
+                Assert.Empty(loaded.FindBand(160).RecentLimitDecels);
 
                 Assert.Empty(store.Load("cars/ferrari 296 gt3", 30, backupReplaced: false).Bands);
                 Assert.False(File.Exists(store.PathFor("cars/ferrari 296 gt3") + ".bak"));
@@ -173,6 +208,22 @@ namespace BrakeCue.Core.Tests
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
+        }
+
+        [Fact]
+        public void OldSettingsGetSessionLearningDefaults()
+        {
+            var old = Newtonsoft.Json.JsonConvert.DeserializeObject<BrakeCueSettings>("{\"MinSamplesPerBand\":8,\"FullTrustSamples\":30,\"BuzzStrength\":70}");
+            old.Migrate();
+            Assert.Equal(3, old.MinSamplesPerBand);
+            Assert.Equal(6, old.FullTrustSamples);
+            Assert.Equal(70, old.BuzzStrength);
+
+            // Once migrated, the user's own choices stay.
+            old.MinSamplesPerBand = 5;
+            var again = Newtonsoft.Json.JsonConvert.DeserializeObject<BrakeCueSettings>(Newtonsoft.Json.JsonConvert.SerializeObject(old));
+            again.Migrate();
+            Assert.Equal(5, again.MinSamplesPerBand);
         }
 
         [Fact]

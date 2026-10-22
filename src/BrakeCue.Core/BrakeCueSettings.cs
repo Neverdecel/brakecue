@@ -53,51 +53,49 @@ namespace BrakeCue.Core
         /// <summary>Use the learned per-band limit while holding / releasing the brake (trail braking).</summary>
         public bool TrailLayerEnabled { get; set; } = true;
 
-        // --- Self-learning ---
+        // --- Self-learning (per session, starting empty) ---
 
         public bool LearningEnabled { get; set; } = true;
 
-        /// <summary>Fraction of the distance to the target a learned threshold moves per good zone.</summary>
-        public double LearningRate { get; set; } = 0.05;
+        /// <summary>
+        /// Recent zones (and ABS / lockup events) per band the learned limit is taken from. Small
+        /// enough to follow changing grip within a few corners, large enough that one odd zone
+        /// does not decide it.
+        /// </summary>
+        public int LearningWindow { get; set; } = 6;
 
-        /// <summary>Hard cap on how far a learned threshold may move per zone.</summary>
-        public double MaxStepPerZone { get; set; } = 0.02;
-
-        /// <summary>Zones a band needs before its learned values are used or adjusted.</summary>
-        public int MinSamplesPerBand { get; set; } = 8;
+        /// <summary>Zones a band needs before its learned limit is used at all.</summary>
+        public int MinSamplesPerBand { get; set; } = 3;
 
         /// <summary>Zones at which the learned limit is fully trusted over the gain-based value.</summary>
-        public int FullTrustSamples { get; set; } = 30;
+        public int FullTrustSamples { get; set; } = 6;
 
         /// <summary>Decel at or above this fraction of the limit counts as "near peak" for zone scoring.</summary>
         public double NearPeakFraction { get; set; } = 0.92;
 
-        /// <summary>Decel fraction of the limit at which the cue onset is sampled for learning.</summary>
-        public double OnsetDecelFraction { get; set; } = 0.80;
+        // --- Cue shaping (a feel choice, not learned) ---
 
-        /// <summary>A zone only teaches thresholds if its score is at or above this percentile of the band's recent scores.</summary>
-        public double GoodZonePercentile { get; set; } = 0.6;
+        /// <summary>Closeness at which the approach pulses start.</summary>
+        public double CueOnset { get; set; } = 0.5;
 
-        // --- Cue shaping (learned per car/band, with manual override) ---
+        /// <summary>Closeness at which the pulses turn into a steady buzz.</summary>
+        public double CuePeak { get; set; } = 0.95;
 
-        /// <summary>Closeness at which the cue starts (used until a band has learned its own).</summary>
-        public double DefaultCueOnset { get; set; } = 0.5;
+        /// <summary>How far ahead (s) the cue looks, to cover reaction time and SimHub / pedal latency.</summary>
+        public double CueLeadTimeSec { get; set; } = 0.2;
 
-        /// <summary>Closeness at which the cue reaches full strength (used until a band has learned its own).</summary>
-        public double DefaultCuePeak { get; set; } = 0.95;
+        /// <summary>Double-pulse "ease off" while releasing with more pedal than the grip at this speed allows.</summary>
+        public bool TrailCueEnabled { get; set; } = true;
 
-        public bool OverrideCueOnset { get; set; }
-        public double ManualCueOnset { get; set; } = 0.5;
-
-        public bool OverrideCuePeak { get; set; }
-        public double ManualCuePeak { get; set; } = 0.95;
+        /// <summary>Pedal relative to the learned ABS / lockup pedal at the current speed that triggers "ease off".</summary>
+        public double TrailWarnRatio { get; set; } = 0.95;
 
         // --- Haptic output (HapticLevel / HapticFrequency, one SimHub effect) ---
 
         /// <summary>Frequency (Hz) of the "approaching the limit" buzz. Simagic pedals play 10..50 Hz.</summary>
         public double BuzzFrequencyHz { get; set; } = 50;
 
-        /// <summary>Strength (0..100) of the buzz at the cue peak.</summary>
+        /// <summary>Strength (0..100) of the buzz pulses and the steady buzz.</summary>
         public double BuzzStrength { get; set; } = 100;
 
         /// <summary>Frequency (Hz) of the "past the limit" thump; keep it well below the buzz.</summary>
@@ -124,6 +122,26 @@ namespace BrakeCue.Core
 
         /// <summary>Telemetry gap (s) that ends the zone and marks it invalid (pause, replay jump, tow).</summary>
         public double MaxSampleGapSec { get; set; } = 0.25;
+
+        public const int CurrentSettingsVersion = 2;
+
+        /// <summary>0 for settings saved before versioning (missing from the file).</summary>
+        public int SettingsVersion { get; set; }
+
+        /// <summary>
+        /// Brings older saved settings up to date. Version 2 learns per session, so the old slow
+        /// trust thresholds (8 / 30 zones) would leave a session on the gain layer for most of it.
+        /// </summary>
+        public void Migrate()
+        {
+            if (SettingsVersion < 2)
+            {
+                var d = new BrakeCueSettings();
+                MinSamplesPerBand = d.MinSamplesPerBand;
+                FullTrustSamples = d.FullTrustSamples;
+            }
+            SettingsVersion = CurrentSettingsVersion;
+        }
 
         public BrakeCueSettings Clone()
         {
