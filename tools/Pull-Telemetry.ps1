@@ -8,18 +8,20 @@
     BrakeCue.Replay runs on it directly. Bundles already unpacked are skipped.
 
 .EXAMPLE
+    $env:BRAKECUE_TELEMETRY_URL = 'https://<your worker>.workers.dev'
     $env:BRAKECUE_ADMIN_TOKEN = '...'
     powershell -File tools\Pull-Telemetry.ps1 -OutDir D:\brakecue-telemetry
     dotnet run --project tools\BrakeCue.Replay -- "D:\brakecue-telemetry\<install>\<session>"
 #>
 [CmdletBinding()]
 param(
-    [string]$Endpoint = 'https://brakecue-telemetry.neverdecel.workers.dev',
+    [string]$Endpoint = $env:BRAKECUE_TELEMETRY_URL,
     [string]$Token = $env:BRAKECUE_ADMIN_TOKEN,
     [Parameter(Mandatory)][string]$OutDir
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $Endpoint) { throw 'Pass -Endpoint or set BRAKECUE_TELEMETRY_URL to the URL of the deployed Worker.' }
 if (-not $Token) { throw 'Pass -Token or set BRAKECUE_ADMIN_TOKEN.' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $headers = @{ Authorization = "Bearer $Token" }

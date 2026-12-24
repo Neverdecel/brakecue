@@ -125,6 +125,7 @@ namespace BrakeCuePlugin
         private void RefreshTelemetry()
         {
             var t = _plugin.Telemetry;
+            TelemetryGroup.Visibility = t.Available ? Visibility.Visible : Visibility.Collapsed;
             bool asked = t.Consent.HasValue;
             ConsentAsk.Visibility = asked ? Visibility.Collapsed : Visibility.Visible;
             ConsentAnswered.Visibility = asked ? Visibility.Visible : Visibility.Collapsed;

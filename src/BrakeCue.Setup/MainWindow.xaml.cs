@@ -70,9 +70,9 @@ namespace BrakeCue.Setup
             ConfigureBox.IsEnabled = hasDevice;
             if (!hasDevice) ConfigureBox.IsChecked = false;
 
-            // Ask about telemetry once; a reinstall keeps the answer.
+            // Ask about telemetry once, and only if there is a server to send to; a reinstall keeps the answer.
             var consent = TelemetryConfig.Load(_installer.DataDir).Consent;
-            ConsentPanel.Visibility = consent.HasValue ? Visibility.Collapsed : Visibility.Visible;
+            ConsentPanel.Visibility = consent.HasValue || !TelemetryConfig.Available ? Visibility.Collapsed : Visibility.Visible;
 
             InstallButton.Content = installed == null ? "Install" : installed == Installer.Version ? "Reinstall" : "Update to " + Installer.Version;
             RepairButton.IsEnabled = installed != null && hasDevice;

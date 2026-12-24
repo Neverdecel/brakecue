@@ -14,6 +14,28 @@ namespace BrakeCue.Core
     {
         public const string FileName = "telemetry.json";
 
+        /// <summary>
+        /// URL of the ingest Worker (telemetry/ in this repository). Empty while none is deployed:
+        /// nobody is asked for consent then, and nothing is packed or sent. Only ever put a URL here
+        /// that the maintainer controls.
+        /// </summary>
+        public const string DefaultEndpoint = "";
+
+        /// <summary>For testing against a local or staging Worker.</summary>
+        public const string EndpointVariable = "BRAKECUE_TELEMETRY_URL";
+
+        /// <summary>Where uploads go; empty when telemetry is not available in this build.</summary>
+        public static string Endpoint => ResolveEndpoint(Environment.GetEnvironmentVariable(EndpointVariable), DefaultEndpoint);
+
+        /// <summary>False when there is nowhere to send to, so the installer and settings page do not ask.</summary>
+        public static bool Available => Endpoint.Length > 0;
+
+        public static string ResolveEndpoint(string overrideUrl, string defaultUrl)
+        {
+            string url = string.IsNullOrWhiteSpace(overrideUrl) ? defaultUrl : overrideUrl;
+            return (url ?? "").Trim().TrimEnd('/');
+        }
+
         /// <summary>Null until the user has been asked.</summary>
         public bool? Consent { get; set; }
 

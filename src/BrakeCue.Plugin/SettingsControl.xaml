@@ -28,7 +28,7 @@
                 </StackPanel>
             </GroupBox>
 
-            <GroupBox Header="Help improve BrakeCue" Style="{StaticResource Section}">
+            <GroupBox x:Name="TelemetryGroup" Header="Help improve BrakeCue" Style="{StaticResource Section}">
                 <StackPanel>
                     <TextBlock TextWrapping="Wrap"
                                Text="BrakeCue can send its braking-zone recordings after each session (pedal, speed, deceleration and ABS per tick, plus sim, car, track and settings) so the cue gets better without you reporting anything. No name and no sim account: only a random install id. TELEMETRY.md lists exactly what is sent." />
@@ -96,7 +96,7 @@
             <Expander Header="Advanced" Margin="0,0,0,12">
                 <StackPanel Margin="0,8,0,0">
                     <TextBlock Style="{StaticResource Hint}"
-                               Text="The defaults are tuned from recorded driving. Changing these is rarely needed, and settings you change are included in telemetry so feedback can be read against them." />
+                               Text="The defaults are tuned from recorded driving. Changing these is rarely needed." />
 
                     <GroupBox Header="Internals" Style="{StaticResource Section}">
                         <TextBlock x:Name="LiveDetails" FontFamily="Consolas" TextWrapping="Wrap" />

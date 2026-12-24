@@ -17,14 +17,12 @@ namespace BrakeCuePlugin
     /// Opt-in session telemetry. At the end of a session its recording (the same zones.csv,
     /// samples.csv and flags.csv the recorder writes) and a description of the session are packed into
     /// one gzipped JSON file in <c>Outbox</c>, and a background loop uploads the outbox oldest first,
-    /// keeping files until the server has them. Nothing is packed or sent without consent. See
+    /// keeping files until the server has them. Nothing is packed or sent without consent, or while
+    /// <see cref="TelemetryConfig.DefaultEndpoint"/> is empty. See
     /// TELEMETRY.md for exactly what is sent.
     /// </summary>
     internal sealed class Telemetry : IDisposable
     {
-        /// <summary>The ingest Worker (telemetry/ in this repository).</summary>
-        public const string DefaultEndpoint = "https://brakecue-telemetry.neverdecel.workers.dev";
-
         public const int SchemaVersion = 1;
 
         private const long OutboxMaxBytes = 50L * 1024 * 1024;
@@ -45,8 +43,7 @@ namespace BrakeCuePlugin
         {
             _dataDir = dataDir;
             _outbox = Path.Combine(dataDir, "Outbox");
-            // For testing against a local or staging Worker.
-            _endpoint = (Environment.GetEnvironmentVariable("BRAKECUE_TELEMETRY_URL") ?? DefaultEndpoint).TrimEnd('/');
+            _endpoint = TelemetryConfig.Endpoint;
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             _config = TelemetryConfig.Load(dataDir);
@@ -58,7 +55,10 @@ namespace BrakeCuePlugin
             get { lock (_lock) return _config.Consent; }
         }
 
-        public bool Enabled => Consent == true;
+        /// <summary>False when this build has no server to send to, whatever was answered before.</summary>
+        public bool Available => _endpoint.Length > 0;
+
+        public bool Enabled => Available && Consent == true;
 
         public string InstallId
         {
