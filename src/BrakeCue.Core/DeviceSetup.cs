@@ -51,7 +51,9 @@ namespace BrakeCue.Core
             string devicesDir = Path.Combine(simHubDir, "PluginsData", "Common", "Devices");
             string indexPath = Path.Combine(devicesDir, "index.json");
             if (!File.Exists(indexPath)) return result;
-            var index = JObject.Parse(File.ReadAllText(indexPath, Encoding.UTF8));
+            JObject index;
+            try { index = JObject.Parse(File.ReadAllText(indexPath, Encoding.UTF8)); }
+            catch (JsonException ex) { throw new InvalidDataException("SimHub's device list is damaged: " + indexPath + ". Start SimHub once, exit it and try again. (" + ex.Message + ")", ex); }
             foreach (var i in index["Instances"] as JArray ?? new JArray())
             {
                 string id = (string)i["InstanceId"];
@@ -116,10 +118,34 @@ namespace BrakeCue.Core
     {
         public List<JournalEntry> Entries { get; set; } = new List<JournalEntry>();
 
+        /// <summary>
+        /// Per device (InstanceId): whether <see cref="Entries"/> has all that was taken off its brake.
+        /// False when BrakeCue was already on it without a record. Journals of before 0.2.0 lack this.
+        /// </summary>
+        public Dictionary<string, bool> Complete { get; set; } = new Dictionary<string, bool>();
+
+        /// <summary>Whether everything taken off the device's brake is known, given what its file looks like now.</summary>
+        public bool IsComplete(string instanceId, JObject doc)
+        {
+            if (Complete.TryGetValue(instanceId, out bool complete)) return complete;
+            return Entries.Any(e => e.InstanceId == instanceId) || !DeviceSetup.HasBrakeCueEffect(doc);
+        }
+
+        /// <summary>
+        /// An empty journal when there is no file. Throws when there is one that does not hold a complete
+        /// journal, an empty file included: taking that for "nothing to restore" would lose the record.
+        /// </summary>
         public static SetupJournal Load(string path)
         {
             if (!File.Exists(path)) return new SetupJournal();
-            return JsonConvert.DeserializeObject<SetupJournal>(File.ReadAllText(path, Encoding.UTF8)) ?? new SetupJournal();
+            var doc = JsonConvert.DeserializeObject<JToken>(File.ReadAllText(path, Encoding.UTF8)) as JObject;
+            if (!(doc?["Entries"] is JArray entries) || entries.Any(e => !(e is JObject))) throw new InvalidDataException("it is empty or incomplete");
+            return doc.ToObject<SetupJournal>();
+        }
+
+        public SetupJournal Clone()
+        {
+            return JsonConvert.DeserializeObject<SetupJournal>(JsonConvert.SerializeObject(this));
         }
 
         public void Save(string path)
@@ -212,7 +238,7 @@ namespace BrakeCue.Core
             foreach (var profile in TargetProfiles(doc))
             {
                 var h = new ProfileHealth { ProfileId = (string)profile["ProfileId"], Name = (string)profile["Name"] ?? "" };
-                var effects = Containers(profile).Where(IsBrakeCueEffect).ToList();
+                var effects = Containers(profile).Where(c => IsBrakeCueEffect(c) || IsManualCue(c, type.BrakeChannel)).ToList();
                 h.HasEffect = effects.Count > 0;
                 if (effects.Count > 1) h.EffectProblems.Add(effects.Count + " BrakeCue effects; there should be one");
                 foreach (var e in effects.Take(1))
@@ -225,7 +251,7 @@ namespace BrakeCue.Core
                 }
                 foreach (var c in Containers(profile))
                 {
-                    if (IsBrakeCueEffect(c) || !((bool?)c["IsEnabled"] ?? false)) continue;
+                    if (effects.Contains(c) || !((bool?)c["IsEnabled"] ?? false)) continue;
                     if (OnChannel(c, type.BrakeChannel)) h.Conflicts.Add(EffectName(c));
                 }
                 result.Add(h);
@@ -249,15 +275,18 @@ namespace BrakeCue.Core
 
                 // Keep an existing effect's gain: the user may have tuned it in SimHub.
                 var old = containers.OfType<JObject>().Where(IsBrakeCueEffect).ToList();
-                double effectGain = old.Select(o => (double?)o["Gain"]).FirstOrDefault(g => g.HasValue) ?? gain;
+                double effectGain = old.Concat(containers.OfType<JObject>().Where(c => IsManualCue(c, type.BrakeChannel))).Select(o => (double?)o["Gain"]).FirstOrDefault(g => g.HasValue) ?? gain;
                 foreach (var o in old) o.Remove();
 
                 if (!keepOtherBrakeEffects)
                 {
-                    foreach (var c in containers.OfType<JObject>().Where(c => (bool?)c["IsEnabled"] ?? false))
+                    var ids = new HashSet<string>();
+                    foreach (var c in containers.OfType<JObject>())
                     {
+                        bool ownId = !string.IsNullOrEmpty((string)c["ContainerId"]) && ids.Add((string)c["ContainerId"]);
+                        if (!((bool?)c["IsEnabled"] ?? false) || !OnChannel(c, type.BrakeChannel)) continue;
+                        if (!ownId) c["ContainerId"] = Guid.NewGuid().ToString(); // the journal has to find exactly this one again
                         var entry = TakeOffChannel(c, type.BrakeChannel);
-                        if (entry == null) continue;
                         entry.InstanceId = instanceId;
                         entry.ProfileId = (string)profile["ProfileId"];
                         journal.Add(entry);
@@ -271,8 +300,11 @@ namespace BrakeCue.Core
             return journal;
         }
 
-        /// <summary>Removes the BrakeCue effects and gives back what <see cref="Apply"/> took from other effects.</summary>
-        public static void Remove(JObject doc, string instanceId, IEnumerable<JournalEntry> journal, HapticDeviceType type, List<string> log)
+        /// <summary>
+        /// Removes the BrakeCue effects and gives back what <see cref="Apply"/> took from other effects.
+        /// Returns the journal entries it restored; the effects of the others are not in this file.
+        /// </summary>
+        public static List<JournalEntry> Remove(JObject doc, string instanceId, IEnumerable<JournalEntry> journal, HapticDeviceType type, List<string> log)
         {
             var profiles = (doc["Settings"]?["Profiles"] as JArray)?.OfType<JObject>().ToList() ?? new List<JObject>();
             foreach (var profile in profiles)
@@ -283,29 +315,59 @@ namespace BrakeCue.Core
                     log?.Add((string)profile["Name"] + ": BrakeCue effect removed");
                 }
             }
+            var restored = new List<JournalEntry>();
             foreach (var j in journal.Where(x => x.InstanceId == instanceId))
             {
                 var profile = profiles.FirstOrDefault(p => (string)p["ProfileId"] == j.ProfileId);
                 var c = profile == null ? null : Containers(profile).FirstOrDefault(x => (string)x["ContainerId"] == j.ContainerId);
-                if (c == null) continue; // deleted by the user since
+                if (c == null) continue; // most likely deleted by the user since, but the caller decides
                 var act = Activation(c, create: false);
                 if (act != null)
                 {
-                    foreach (string pl in j.Added) act.Remove(pl);
+                    // An added placement goes, unless the driver changed its other pedals since: then only the brake comes back.
+                    var all = j.Added.Contains("All") ? null : act["All"];
+                    var others = Enumerable.Range(0, 3).Where(i => i != type.BrakeChannel).ToList();
+                    var changed = j.Added.Where(pl => act[pl] is JObject p && others.Any(i => IsOn(p, i) != IsOn(all, i))).ToList();
+                    foreach (string pl in j.Added.Except(changed)) act.Remove(pl);
+                    foreach (string pl in changed)
+                        if (act[pl]["Channels"]?[type.BrakeChannel.ToString()] is JObject ch) ch["IsEnabled"] = true;
                     foreach (string pl in j.BrakeOff)
                         if (act[pl]?["Channels"]?[type.BrakeChannel.ToString()] is JObject ch) ch["IsEnabled"] = true;
                 }
                 if (j.Disabled) c["IsEnabled"] = true;
                 log?.Add((string)profile["Name"] + ": " + EffectName(c) + " restored");
+                restored.Add(j);
             }
+            return restored;
         }
 
+        /// <summary>
+        /// An effect the setup made, known by its description. Only these are ever deleted. A driver's own
+        /// effect that reads BrakeCue properties is treated like any other: off the brake, and given back.
+        /// </summary>
         public static bool IsBrakeCueEffect(JObject c)
         {
-            if ((string)c["ContainerType"] != "CustomEffectContainer") return false;
-            if (((string)c["Description"] ?? "").StartsWith("BrakeCue", StringComparison.Ordinal)) return true;
-            return c.Properties().Any(p => p.Name.EndsWith("Formula", StringComparison.Ordinal)
-                && ((string)p.Value["Expression"] ?? "").Contains("BrakeCue."));
+            return (string)c["ContainerType"] == "CustomEffectContainer" && (string)c["Description"] == EffectDescription;
+        }
+
+        /// <summary>True when any profile has an effect the setup made, so the file is not the driver's original.</summary>
+        public static bool HasBrakeCueEffect(JObject doc)
+        {
+            return (doc["Settings"]?["Profiles"] as JArray)?.OfType<JObject>().Any(p => Containers(p).Any(IsBrakeCueEffect)) ?? false;
+        }
+
+        /// <summary>True when any effect reads BrakeCue, whoever made it.</summary>
+        public static bool UsesBrakeCue(JObject doc)
+        {
+            return HasBrakeCueEffect(doc) || ((doc["Settings"]?["Profiles"] as JArray)?.OfType<JObject>().SelectMany(Containers)
+                .Any(c => c.Properties().Any(p => p.Name.EndsWith("Formula", StringComparison.Ordinal) && ((string)(p.Value as JObject)?["Expression"] ?? "").Contains("BrakeCue."))) ?? false);
+        }
+
+        /// <summary>An effect the driver made by hand, as the manual setup guide says, that plays the cue on the brake.</summary>
+        private static bool IsManualCue(JObject c, int brakeChannel)
+        {
+            return (string)c["ContainerType"] == "CustomEffectContainer" && !IsBrakeCueEffect(c) && ((bool?)c["IsEnabled"] ?? false)
+                && Corners.All(x => (string)c[x + "Formula"]?["Expression"] == LevelFormula) && OnChannel(c, brakeChannel);
         }
 
         private static IEnumerable<JObject> Containers(JObject profile)
@@ -349,6 +411,11 @@ namespace BrakeCue.Core
                 if ((bool?)entry["Channels"]?[channel.ToString()]?["IsEnabled"] ?? true) return true;
             }
             return false;
+        }
+
+        private static bool IsOn(JToken placement, int channel)
+        {
+            return (bool?)placement?["Channels"]?[channel.ToString()]?["IsEnabled"] ?? true;
         }
 
         private static JournalEntry TakeOffChannel(JObject c, int channel)

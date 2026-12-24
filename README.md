@@ -119,11 +119,11 @@ Use one effect, not two. On a pedal channel SimHub plays the **strongest** effec
 ### Simagic haptic pedals (P1000 / P2000 / P700 / P500)
 
 These are set up under **Devices → Simagic Haptic Pedals**, not under ShakeIt Bass Shakers. The installer does it while SimHub is closed (SimHub rewrites the device file on exit), in every profile iRacing, RaceRoom, Forza Motorsport and Assetto Corsa EVO use. A sim with no profile of its own, so SimHub falls back to the active one. For each device it backs up `settings.json`, then:
-- removes any earlier BrakeCue effects, keeping the gain you gave the last one,
+- removes the BrakeCue effect of an earlier setup, keeping the gain you gave it,
 - adds one Custom effect on the brake channel (1) with *Force frequencies* and *Always execute* on, using the two formulas above,
-- takes every other enabled effect off the brake channel. An effect that only drove the brake, such as the stock ABS or wheel-lock effect, is switched off; BrakeCue's thump already fires on ABS.
+- takes every other enabled effect off the brake channel. An effect that only drove the brake, such as the stock ABS or wheel-lock effect, is switched off; BrakeCue's thump already fires on ABS. This includes effects of your own that use BrakeCue properties.
 
-The edited file is checked before and after it is written, and the backup is restored if either check fails. What was taken off the brake goes into `PluginsData\Common\BrakeCue\setup-journal.json`, so uninstalling restores exactly that. The plugin reads the device files at start and shows on its *Status* card whether the setup is still right. If an effect was put back on the brake, or the BrakeCue effect was changed, *Repair and restart SimHub* fixes it.
+The edited file is checked before and after it is written, and the backup is restored if either check fails. What was taken off the brake goes into `PluginsData\Common\BrakeCue\setup-journal.json`, so uninstalling restores exactly that. The journal is written before the pedal settings are changed. If it cannot be read, uninstalling stops and lists the backups; effects that SimHub no longer has stay in it. The installer keeps the five newest backups, the oldest one, and every one without the BrakeCue effect. The plugin reads the device files at start and shows on its *Status* card whether the setup is still right. If an effect was put back on the brake, or the BrakeCue effect was changed, *Repair and restart SimHub* fixes it.
 
 Start SimHub, open the BrakeCue settings page and press **Test approach**, **Test ease off** and **Test thump**. They work outside a game too. Simagic pedals only play **10–50 Hz**, so the defaults are a 50 Hz buzz and an 18 Hz thump. Change them under *Haptic output*. The device's own global gain also scales everything.
 
