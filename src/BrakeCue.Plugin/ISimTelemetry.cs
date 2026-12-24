@@ -21,5 +21,12 @@ namespace BrakeCuePlugin
 
         /// <summary>Identifies the session; any change starts learning from scratch.</summary>
         string SessionKey(PluginManager pm, StatusDataBase d, string car);
+
+        /// <summary>
+        /// The sim's own session number, session clock (s) and lap counter, exactly as its telemetry
+        /// files have them (iRacing .ibt, RaceRoom .r3t), so the A/B log can be matched to those files
+        /// lap by lap. False when the sim has no such clock.
+        /// </summary>
+        bool TryReadLapClock(PluginManager pm, StatusDataBase d, out int sessionNum, out double sessionTime, out int lap);
     }
 }

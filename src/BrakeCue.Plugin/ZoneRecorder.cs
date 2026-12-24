@@ -10,14 +10,16 @@ namespace BrakeCuePlugin
 {
     /// <summary>
     /// Writes every braking zone of a session to its own folder: <c>samples.csv</c> (each tick:
-    /// pedal, speed, decel, the sim's ABS flag, what the cue said) and <c>zones.csv</c> (one line
+    /// pedal, speed, decel, the sim's ABS flag, what the cue said, and per-wheel slip and speed where
+    /// the sim has them) and <c>zones.csv</c> (one line
     /// per zone). It shows what a sim actually reports, and it is the measurement for judging whether
     /// the cue helps. Files are appended off SimHub's data thread, in order.
     /// </summary>
     internal sealed class ZoneRecorder
     {
-        private const string SampleHeader = "zone,t,brake,speed_kmh,decel,abs,over_limit,closeness,predicted,signal,haptic,band,learned_limit,learned_limit_brake";
-        private const string ZoneHeader = "zone,start,duration,entry_kmh,exit_kmh,max_brake,peak_decel,abs_time,score,learned,reject,grip";
+        private const string SampleHeader = "zone,t,brake,speed_kmh,decel,abs,over_limit,closeness,predicted,signal,haptic,band,learned_limit,learned_limit_brake,"
+            + "slip_fl,slip_fr,slip_rl,slip_rr,wheel_fl,wheel_fr,wheel_rl,wheel_rr";
+        private const string ZoneHeader = "zone,start,duration,entry_kmh,exit_kmh,max_brake,peak_decel,abs_time,score,learned,reject,grip,presses";
 
         private readonly string _root;
         private string _dir;
@@ -49,7 +51,8 @@ namespace BrakeCuePlugin
             {
                 samples.AppendLine(string.Join(",", zone, F(x.Time - z.StartTime, 3), F(x.Brake, 3), F(x.SpeedMs * 3.6, 1), F(x.Decel, 2),
                     x.AbsActive ? 1 : 0, x.OverLimit ? 1 : 0, F(x.Closeness, 3), F(x.PredictedCloseness, 3), x.Signal,
-                    F(x.HapticLevel, 0), x.BandStartKmh, F(x.LearnedLimit, 2), F(x.LearnedLimitBrake, 3)));
+                    F(x.HapticLevel, 0), x.BandStartKmh, F(x.LearnedLimit, 2), F(x.LearnedLimitBrake, 3),
+                    Wheels(x.WheelSlip, 3), Wheels(x.WheelSpeed, 2)));
             }
 
             double absTime = 0;
@@ -57,7 +60,7 @@ namespace BrakeCuePlugin
                 if (z.Samples[i].AbsActive) absTime += z.Samples[i].Time - z.Samples[i - 1].Time;
             string zoneLine = string.Join(",", zone, F(z.StartTime, 2), F(z.Duration, 2), F(z.StartSpeedMs * 3.6, 1),
                 F(z.Samples[z.Samples.Count - 1].SpeedMs * 3.6, 1), F(z.MaxBrake, 3), F(z.Samples.Max(x => x.Decel), 2),
-                F(absTime, 2), F(r.Score, 3), r.Learned ? 1 : 0, Csv(r.RejectReason), F(grip, 3)) + Environment.NewLine;
+                F(absTime, 2), F(r.Score, 3), r.Learned ? 1 : 0, Csv(r.RejectReason), F(grip, 3), r.Presses) + Environment.NewLine;
 
             string dir = _dir;
             _write = _write.ContinueWith(_ =>
@@ -130,6 +133,13 @@ namespace BrakeCuePlugin
         private static string F(double v, int decimals)
         {
             return v.ToString("F" + decimals, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Four cells, empty when the sim has no per-wheel data.</summary>
+        private static string Wheels(double[] v, int decimals)
+        {
+            if (v == null || v.Length != 4) return ",,,";
+            return string.Join(",", v.Select(w => F(w, decimals)));
         }
 
         private static string Csv(string s)

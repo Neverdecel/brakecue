@@ -54,9 +54,17 @@ namespace BrakeCuePlugin
             x.AbsActive = abs == AbsIntervening;
 
             x.YawRate = RawFields.GetDouble(raw, "Player.LocalAngularVelocity.Y");
+            x.OffTrack = AnyTyreOff(raw);
+            double? lapValid = RawFields.GetDouble(raw, "CurrentLapValid");
+            x.LapValid = lapValid == 1 ? true : lapValid == 0 ? false : (bool?)null;
             x.InPitLane = d.IsInPitLane != 0;
             x.YellowFlag = d.Flag_Yellow != 0;
             x.IsReplay = RawFields.GetDouble(raw, "GameInReplay") == 1;
+            if (d.TrackLength > 0)
+            {
+                x.LapDistM = d.TrackPositionMeters;
+                x.TrackLengthM = d.TrackLength;
+            }
             return x;
         }
 
@@ -71,6 +79,42 @@ namespace BrakeCuePlugin
         {
             return string.Join(" | ", GameName, car, d.TrackIdWithConfig, d.SessionTypeName,
                 RawFields.GetDouble(d.GetRawDataObject(), "SessionIteration"));
+        }
+
+        /// <summary>
+        /// The physics clock and lap counter raceroom-mcp's recorder writes to its .r3t files as
+        /// SessionTime and Lap (completed laps + 1). RaceRoom has no session number: every session is
+        /// a file of its own.
+        /// </summary>
+        public bool TryReadLapClock(PluginManager pm, StatusDataBase d, out int sessionNum, out double sessionTime, out int lap)
+        {
+            object raw = d.GetRawDataObject();
+            double? time = RawFields.GetDouble(raw, "Player.GameSimulationTime");
+            double? completed = RawFields.GetDouble(raw, "CompletedLaps");
+            sessionNum = 0;
+            sessionTime = time ?? -1;
+            lap = (int)(completed ?? -1) + 1;
+            return time.HasValue && completed.HasValue;
+        }
+
+        private static readonly string[] TyreSurfaces =
+        {
+            "TireOnMtrl.FrontLeft", "TireOnMtrl.FrontRight", "TireOnMtrl.RearLeft", "TireOnMtrl.RearRight",
+        };
+
+        /// <summary>
+        /// A tyre on grass, dirt or gravel (TireOnMtrl: 1 tarmac, 2 grass, 3 dirt, 4 gravel, 5 rumble
+        /// strip, -1 not available), as Assetto Corsa EVO's numberOfTyresOut counts any tyre. In
+        /// recorded RaceRoom races no tyre left the tarmac while braking except in an off or a spin.
+        /// </summary>
+        private static bool AnyTyreOff(object raw)
+        {
+            foreach (var path in TyreSurfaces)
+            {
+                double? m = RawFields.GetDouble(raw, path);
+                if (m >= 2 && m <= 4) return true;
+            }
+            return false;
         }
 
         private static double Clamp01(double v)

@@ -18,6 +18,8 @@ namespace BrakeCue.Core
         EaseOff = 3,
         /// <summary>Past the limit (ABS / lockup): the low thump.</summary>
         OverLimit = 4,
+        /// <summary>Brake-point coach, before the stop: one short tap, brake here.</summary>
+        BrakeHere = 5,
     }
 
     /// <summary>
@@ -66,6 +68,7 @@ namespace BrakeCue.Core
                     break;
                 case CueSignal.AtLimit:
                 case CueSignal.OverLimit:
+                case CueSignal.BrakeHere: // its length is the coach's tap length
                     on = true;
                     break;
                 case CueSignal.EaseOff:
@@ -78,8 +81,9 @@ namespace BrakeCue.Core
             }
 
             bool thump = signal == CueSignal.OverLimit;
-            Level = on ? Clamp100(thump ? s.ThumpStrength : s.BuzzStrength) : 0;
-            Frequency = thump ? s.ThumpFrequencyHz : s.BuzzFrequencyHz;
+            bool tap = signal == CueSignal.BrakeHere;
+            Level = on ? Clamp100(thump ? s.ThumpStrength : tap ? s.CoachTapStrength : s.BuzzStrength) : 0;
+            Frequency = thump ? s.ThumpFrequencyHz : tap ? s.CoachTapFrequencyHz : s.BuzzFrequencyHz;
         }
 
         /// <summary>Back to silence, e.g. at the end of a zone.</summary>

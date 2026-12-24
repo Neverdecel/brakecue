@@ -28,9 +28,28 @@ namespace BrakeCue.Core
         /// <summary>Yaw rate in rad/s, used for spin rejection. Null if unavailable.</summary>
         public double? YawRate;
 
+        /// <summary>Distance along the lap (m) and the lap's length, for the brake-point coach. Null if unavailable.</summary>
+        public double? LapDistM;
+        public double? TrackLengthM;
+
+        /// <summary>
+        /// Per wheel, FL FR RL RR: slip ratio, normalised so ±1 is peak grip (Forza's convention), and
+        /// wheel rotation speed (rad/s, recording only). Null if unavailable. Where present, slip
+        /// decides lockups instead of the decel drop: Forza keeps decelerating on locked wheels.
+        /// </summary>
+        public double[] WheelSlip;
+        public double[] WheelSpeed;
+
         public bool InPitLane;
         public bool YellowFlag;
         public bool OffTrack;
+
+        /// <summary>
+        /// The lap being driven still counts (not invalidated for track limits). Null if the sim does
+        /// not say. The coach drops a pass during which the lap was invalidated: a cut corner keeps
+        /// its speed and would read as a brake point that works.
+        /// </summary>
+        public bool? LapValid;
 
         /// <summary>Telemetry comes from a replay, not live driving: cue still works, nothing is learned.</summary>
         public bool IsReplay;

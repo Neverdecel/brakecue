@@ -33,10 +33,34 @@ namespace BrakeCue.Core
         /// <summary>Brake input at the most recent ABS / lockup onsets, newest last.</summary>
         public List<double> RecentLimitBrakes { get; set; } = new List<double>();
 
+        /// <summary>Typical highest brake input held here without ABS / lockup, 0 if never seen.</summary>
+        public double CleanBrake { get; set; }
+
+        /// <summary>Highest brake input held without ABS / lockup in the most recent zones, newest last.</summary>
+        public List<double> RecentCleanBrakes { get; set; } = new List<double>();
+
+        /// <summary>
+        /// The zone (<see cref="CarProfile.ZonesLearned"/> at the time) each of <see cref="RecentPeaks"/>
+        /// and each of <see cref="RecentLimitDecels"/> came from, so a change of grip rescales only
+        /// what was learned before it.
+        /// </summary>
+        public List<int> RecentPeakZones { get; set; } = new List<int>();
+        public List<int> RecentLimitZones { get; set; } = new List<int>();
+
         /// <summary>Best achievable decel in this band: the higher of the clean peak and the ABS onset.</summary>
         public double BestDecel()
         {
             return Math.Max(PeakDecel, LimitDecel);
+        }
+
+        /// <summary>
+        /// The brake input ABS / lockup fires at here: where the onsets were, but never below a pedal
+        /// that has been held clean. An onset only says the limit is at or under that pedal, and one
+        /// while already riding ABS can come at any pedal; a clean hold says the limit is above it.
+        /// </summary>
+        public double BestLimitBrake()
+        {
+            return LimitBrake <= 0 ? 0 : Math.Max(LimitBrake, CleanBrake);
         }
 
         public BandStats Clone()
@@ -45,6 +69,9 @@ namespace BrakeCue.Core
             c.RecentPeaks = new List<double>(RecentPeaks);
             c.RecentLimitDecels = new List<double>(RecentLimitDecels);
             c.RecentLimitBrakes = new List<double>(RecentLimitBrakes);
+            c.RecentCleanBrakes = new List<double>(RecentCleanBrakes);
+            c.RecentPeakZones = new List<int>(RecentPeakZones);
+            c.RecentLimitZones = new List<int>(RecentLimitZones);
             return c;
         }
     }
@@ -69,6 +96,9 @@ namespace BrakeCue.Core
 
         /// <summary>Recent zones' measured limit relative to the learned one, newest last.</summary>
         public List<double> GripEvidence { get; set; } = new List<double>();
+
+        /// <summary>The zone each of <see cref="GripEvidence"/> came from.</summary>
+        public List<int> GripEvidenceZones { get; set; } = new List<int>();
 
         public CarProfile() { }
 
@@ -111,6 +141,7 @@ namespace BrakeCue.Core
             var c = (CarProfile)MemberwiseClone();
             c.Bands = Bands.Select(b => b.Clone()).ToList();
             c.GripEvidence = new List<double>(GripEvidence);
+            c.GripEvidenceZones = new List<int>(GripEvidenceZones);
             return c;
         }
     }

@@ -66,6 +66,15 @@ namespace BrakeCuePlugin
             }
 
             x.IsReplay = ToBool(pm.GetPropertyValue(Raw + "IsReplayPlaying"));
+
+            // The raw lap distance is what the .ibt carries too; the length follows from it.
+            double? lapDist = GetDouble(pm, Raw + "LapDist");
+            double? lapPct = GetDouble(pm, Raw + "LapDistPct");
+            if (lapDist.HasValue && lapDist.Value >= 0)
+            {
+                x.LapDistM = lapDist;
+                x.TrackLengthM = lapPct.HasValue && lapPct.Value > 0.05 ? lapDist / lapPct : (d.TrackLength > 0 ? d.TrackLength : (double?)null);
+            }
             return x;
         }
 
@@ -120,6 +129,16 @@ namespace BrakeCuePlugin
         {
             return string.Join(" | ", GameName, car, d.TrackId, d.SessionTypeName,
                 GetDouble(pm, Raw + "SessionUniqueID"), GetDouble(pm, Raw + "SessionNum"));
+        }
+
+        /// <summary>iRacing's raw lap counter and session time are what the .ibt is split on.</summary>
+        public bool TryReadLapClock(PluginManager pm, StatusDataBase d, out int sessionNum, out double sessionTime, out int lap)
+        {
+            double? rawLap = GetDouble(pm, Raw + "Lap");
+            sessionNum = (int)(GetDouble(pm, Raw + "SessionNum") ?? 0);
+            sessionTime = GetDouble(pm, Raw + "SessionTime") ?? -1;
+            lap = (int)(rawLap ?? 0);
+            return rawLap.HasValue;
         }
 
         private static double? GetDouble(PluginManager pm, string name)

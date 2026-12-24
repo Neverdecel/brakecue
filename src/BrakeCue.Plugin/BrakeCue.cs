@@ -26,7 +26,7 @@ namespace BrakeCuePlugin
         private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(30);
 
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private readonly ISimTelemetry[] _sims = { new IRacingTelemetry(), new RaceRoomTelemetry() };
+        private readonly ISimTelemetry[] _sims = { new IRacingTelemetry(), new RaceRoomTelemetry(), new ForzaMotorsportTelemetry(), new AssettoCorsaEvoTelemetry() };
         private ISimTelemetry _sim;
         private CueEngine _engine;
         private ProfileStore _store;
@@ -48,6 +48,7 @@ namespace BrakeCuePlugin
         private int _flags;
         private Dictionary<string, object> _sessionInfo;
         private DateTime _sessionStartUtc;
+        private AbTest _ab;
 
         public BrakeCueSettings Settings { get; private set; }
 
@@ -89,6 +90,7 @@ namespace BrakeCuePlugin
             _recorder = new ZoneRecorder(Path.Combine(BrakeCueFolder(), "Recordings"));
             _telemetry = new Telemetry(BrakeCueFolder());
             _telemetry.Start();
+            _ab = new AbTest(Path.Combine(BrakeCueFolder(), "ABTest"));
             _engine.ZoneFinished += r =>
             {
                 if (r.Learned) _dirty = true;
@@ -113,6 +115,7 @@ namespace BrakeCuePlugin
             this.AttachDelegate("BandSamples", () => st.BandSamples);
             this.AttachDelegate("TrailRatio", () => st.TrailRatio);
             this.AttachDelegate("ZoneScore", () => st.ZoneScore);
+            this.AttachDelegate("ZonePresses", () => st.ZonePresses);
             this.AttachDelegate("ZoneRejectReason", () => st.LastZoneRejectReason);
             this.AttachDelegate("ZonesLearned", () => st.ZonesLearned);
             this.AttachDelegate("CueOnset", () => st.CueOnset);
@@ -123,13 +126,22 @@ namespace BrakeCuePlugin
             this.AttachDelegate("SetupOk", () => Health?.Ok ?? true);
             this.AttachDelegate("Muted", () => _muted);
             this.AttachDelegate("FlaggedZones", () => _flags);
+            this.AttachDelegate("AbCueOn", () => _ab.CueOn);
+            // Brake-point coach, for dashes: where to brake next, how the last stop compared, progress.
+            this.AttachDelegate("CoachNextTargetM", () => _engine.Coach.NextTargetM);
+            this.AttachDelegate("CoachLastDeltaM", () => _engine.Coach.LastDeltaM);
+            this.AttachDelegate("CoachGainM", () => _engine.Coach.LastGainM);
+            this.AttachDelegate("CoachCorners", () => _engine.Coach.Corners);
 
             // The one pair the SimHub effect reads; a running test overrides the engine.
-            this.AttachDelegate("HapticLevel", () => TestActive ? _testPattern.Level : _muted ? 0 : st.HapticLevel);
+            this.AttachDelegate("HapticLevel", () => TestActive ? _testPattern.Level : _muted || !_ab.CueOn ? 0 : st.HapticLevel);
             this.AttachDelegate("HapticFrequency", () => TestActive ? _testPattern.Frequency : st.HapticFrequency);
 
             this.AddAction("ResetCurrentCar", (pm, name) => ResetCar(_carId));
             this.AddAction("ToggleLearning", (pm, name) => Settings.LearningEnabled = !Settings.LearningEnabled);
+            this.AddAction("ToggleAbTest", (pm, name) => Settings.AbTestEnabled = !Settings.AbTestEnabled);
+            this.AddAction("ToggleBrakeCoach", (pm, name) => Settings.BrakeCoachEnabled = !Settings.BrakeCoachEnabled);
+            this.AddAction("TestBrakeTap", (pm, name) => StartTest(CueSignal.BrakeHere));
             this.AddAction("TestApproach", (pm, name) => StartTest(CueSignal.Approach));
             this.AddAction("TestEaseOff", (pm, name) => StartTest(CueSignal.EaseOff));
             this.AddAction("TestThump", (pm, name) => StartTest(CueSignal.OverLimit));
@@ -160,7 +172,9 @@ namespace BrakeCuePlugin
         {
             if (_sessionKey == null) return;
             bool inZone;
-            lock (_engine.SyncRoot) inZone = _engine.State.InZone;
+            // Just off the brake, the stop is still open for a second press and not yet recorded: a
+            // flag pressed then is about that stop, not the one before it.
+            lock (_engine.SyncRoot) inZone = _engine.ZoneOpen;
             _recorder.Flag(inZone, (DateTime.UtcNow - _sessionStartUtc).TotalSeconds);
             _flags++;
             SimHub.Logging.Current.Info("BrakeCue: zone flagged by the driver");
@@ -174,7 +188,8 @@ namespace BrakeCuePlugin
         {
             _testSignal = signal;
             _testStart = _clock.Elapsed;
-            double seconds = signal == CueSignal.Approach ? 2.5 : signal == CueSignal.EaseOff ? 1.35 : 1.0;
+            double seconds = signal == CueSignal.Approach ? 2.5 : signal == CueSignal.EaseOff ? 1.35
+                : signal == CueSignal.BrakeHere ? Settings.CoachTapSec : 1.0;
             _testUntil = _testStart + TimeSpan.FromSeconds(seconds);
         }
 
@@ -246,6 +261,20 @@ namespace BrakeCuePlugin
                 _engine.Settings = Settings;
                 _engine.Update(sample);
             }
+
+            // A test switched on mid-session starts its own log; switched off, the cue is back at once.
+            if (Settings.AbTestEnabled != _ab.Active)
+            {
+                if (Settings.AbTestEnabled) _ab.StartSession(sim.GameName, car, (string)_sessionInfo["track"]);
+                else _ab.Stop();
+            }
+            if (!sim.TryReadLapClock(pluginManager, data.NewData, out int sessionNum, out double sessionTime, out int lap))
+            {
+                sessionNum = 0;
+                sessionTime = -1;
+                lap = data.NewData.CurrentLap;
+            }
+            _ab.Update(lap, sessionTime, sessionNum, Settings.AbBlockLaps);
 
             SaveIfDirty(force: false);
         }
@@ -348,6 +377,7 @@ namespace BrakeCuePlugin
                 ["track"] = d.TrackIdWithConfig ?? d.TrackId,
                 ["session_type"] = d.SessionTypeName,
             };
+            if (Settings.AbTestEnabled) _ab.StartSession(sim.GameName, car, (string)_sessionInfo["track"]);
             SimHub.Logging.Current.Info("BrakeCue: new session, learning from scratch: " + session);
             CarChanged?.Invoke();
         }
@@ -371,6 +401,7 @@ namespace BrakeCuePlugin
                 ["settings_changed"] = ChangedSettings(),
                 ["flags"] = _flags,
                 ["muted"] = _muted,
+                ["ab_test"] = Settings.AbTestEnabled,
                 ["errors"] = _errors.TakeSession(),
             };
             lock (_engine.SyncRoot)

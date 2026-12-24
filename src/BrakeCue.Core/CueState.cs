@@ -70,8 +70,11 @@ namespace BrakeCue.Core
         public double CueOnset;
         public double CuePeak;
 
-        /// <summary>Score of the last finished zone, 0..1.</summary>
+        /// <summary>Score of the last finished zone, 0..1: the share of the decel on offer that its hard phase used.</summary>
         public double ZoneScore;
+
+        /// <summary>Times the pedal was pressed in the last finished zone; above 1 the driver came off and went back on.</summary>
+        public int ZonePresses;
 
         /// <summary>Empty when the last zone was used for learning, otherwise why it was rejected.</summary>
         public string LastZoneRejectReason = "";

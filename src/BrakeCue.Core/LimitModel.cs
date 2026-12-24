@@ -26,7 +26,7 @@ namespace BrakeCue.Core
         /// <summary>Learned brake input at which ABS / lockup fires at this speed, or 0 if unknown.</summary>
         public static double LimitBrake(CarProfile p, double speedMs, BrakeCueSettings s)
         {
-            return Interpolate(p, speedMs, s, b => b.LimitBrake, b => b.LimitSamples);
+            return Interpolate(p, speedMs, s, b => b.BestLimitBrake(), b => b.LimitSamples);
         }
 
         /// <summary>Trust weight for the band containing this speed.</summary>

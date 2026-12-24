@@ -17,6 +17,14 @@ namespace BrakeCue.Core
         /// <summary>Minimum speed (m/s) for a zone to start; avoids pit-lane / parking noise.</summary>
         public double ZoneMinSpeedMs { get; set; } = 8.0;
 
+        /// <summary>
+        /// Pressing the brake again within this time (s) of coming off it, without having gained speed,
+        /// continues the same stop instead of starting a new zone. Norisring, Calibra DTM: 21 of 83
+        /// stops had a second press, typically 0.3 s after coming off and at 15-25 % pedal; as zones
+        /// of their own they taught the limit model cornering ABS at a fifth of the pedal. 0 = never.
+        /// </summary>
+        public double ZoneRejoinSec { get; set; } = 0.75;
+
         // --- Deceleration gain (layer 3) ---
 
         /// <summary>Brake input below which the gain is not measured (pedal bite / deadzone).</summary>
@@ -42,11 +50,25 @@ namespace BrakeCue.Core
         /// <summary>How long (s) the decel drop must last to be a lockup rather than a bump. Cars without ABS only.</summary>
         public double LockupConfirmSec { get; set; } = 0.08;
 
+        /// <summary>
+        /// Normalised slip ratio past which a wheel is locked, where the sim reports slip (lasting
+        /// LockupConfirmSec). Forza TCR, wet: braking at the limit stays within 1.35, lockups ran to 2.9 and 9.
+        /// </summary>
+        public double LockupSlipRatio { get; set; } = 2.0;
+
         /// <summary>ABS must be active this long (s) within the last 0.15 s to count as past the limit; 0 = any tick.</summary>
         public double AbsConfirmSec { get; set; } = 0.05;
 
         /// <summary>Minimum time (s) OverLimit stays on once triggered, so the thump is perceivable.</summary>
         public double OverLimitHoldSec { get; set; } = 0.12;
+
+        /// <summary>
+        /// ABS cars: working ABS first plays the at-limit buzz, and only thumps once it has worked
+        /// this long (s) without a break. Brushing ABS is fast in an ABS car (Zandvoort A/B: corners with
+        /// more ABS were quicker), so thumping every touch told the driver off for the right thing and
+        /// got ignored. 0 = thump at once. Lockups always thump at once.
+        /// </summary>
+        public double AbsThumpAfterSec { get; set; } = 0.5;
 
         /// <summary>Brake input treated as the limit when no decel channel exists and nothing is learned yet.</summary>
         public double FallbackBrakeThreshold { get; set; } = 0.85;
@@ -64,6 +86,38 @@ namespace BrakeCue.Core
         /// <summary>Write every braking zone, tick by tick, to PluginsData\Common\BrakeCue\Recordings.</summary>
         public bool RecordZones { get; set; } = true;
 
+        // --- Brake-point coach (training mode) ---
+
+        /// <summary>
+        /// A tap on the pedal where to brake for the next corner, moved later while minimum speed
+        /// holds. Training mode: it is a new signal to react to, so off unless asked for, and best
+        /// used solo.
+        /// </summary>
+        public bool BrakeCoachEnabled { get; set; }
+
+        /// <summary>How much later (m) each good stop moves the next target.</summary>
+        public double CoachStepM { get; set; } = 1.5;
+
+        /// <summary>Minimum speed (km/h) a later brake point may lose before it counts as too late.</summary>
+        public double CoachMinSpeedToleranceKmh { get; set; } = 1.5;
+
+        /// <summary>Length (s) of the tap. Long enough to feel through a moving foot, short enough to stay a point.</summary>
+        public double CoachTapSec { get; set; } = 0.12;
+
+        /// <summary>Strength (0..100) of the tap.</summary>
+        public double CoachTapStrength { get; set; } = 100;
+
+        /// <summary>Frequency (Hz) of the tap: between the thump and the buzz, so it is neither.</summary>
+        public double CoachTapFrequencyHz { get; set; } = 30;
+
+        // --- A/B test ---
+
+        /// <summary>Switch the cue on and off in random lap blocks and log which laps had it (PluginsData\Common\BrakeCue\ABTest).</summary>
+        public bool AbTestEnabled { get; set; }
+
+        /// <summary>Laps per A/B block. Each pair of blocks is one on, one off, in random order.</summary>
+        public int AbBlockLaps { get; set; } = 2;
+
         /// <summary>
         /// Recent zones (and ABS / lockup events) per band the learned limit is taken from. Small
         /// enough to follow changing grip within a few corners, large enough that one odd zone
@@ -76,9 +130,6 @@ namespace BrakeCue.Core
 
         /// <summary>Zones at which the learned limit is fully trusted over the gain-based value.</summary>
         public int FullTrustSamples { get; set; } = 6;
-
-        /// <summary>Decel at or above this fraction of the limit counts as "near peak" for zone scoring.</summary>
-        public double NearPeakFraction { get; set; } = 0.92;
 
         // --- Cue shaping (a feel choice, not learned) ---
 

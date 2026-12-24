@@ -31,12 +31,12 @@
             <CheckBox x:Name="ConfigureBox" IsChecked="True" Margin="0,6,0,0"
                       Content="Set up the BrakeCue effect on the brake pedal (recommended)" />
             <TextBlock Style="{StaticResource Hint}"
-                       Text="Adds one effect for iRacing and RaceRoom and takes other effects off the brake pedal, since SimHub blends them into one muddy frequency. Your settings are backed up first, and uninstalling puts them back." />
+                       Text="Adds one effect for iRacing, RaceRoom, Forza Motorsport and Assetto Corsa EVO and takes other effects off the brake pedal, since SimHub blends them into one muddy frequency. Your settings are backed up first, and uninstalling puts them back." />
 
             <StackPanel x:Name="ConsentPanel">
                 <TextBlock Style="{StaticResource Heading}" Text="Help improve BrakeCue" />
                 <TextBlock TextWrapping="Wrap"
-                           Text="After each session BrakeCue can send its braking-zone recording: pedal, speed, deceleration and ABS per tick, plus sim, car, track and BrakeCue's settings. That shows where the cue is wrong without you having to report it. No name, no iRacing or RaceRoom account, only a random install id. You can switch it off or ask for your data to be deleted on the settings page." />
+                           Text="After each session BrakeCue can send its braking-zone recording: pedal, speed, deceleration and ABS per tick, plus sim, car, track and BrakeCue's settings. That shows where the cue is wrong without you having to report it. No name, no sim account, only a random install id. You can switch it off or ask for your data to be deleted on the settings page." />
                 <RadioButton x:Name="ConsentYes" GroupName="Consent" Margin="0,6,0,0" Content="Yes, send my braking telemetry" Checked="OnConsentChanged" />
                 <RadioButton x:Name="ConsentNo" GroupName="Consent" Margin="0,2,0,0" Content="No, keep it on this PC" Checked="OnConsentChanged" />
             </StackPanel>

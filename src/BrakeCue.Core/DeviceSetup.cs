@@ -153,7 +153,7 @@ namespace BrakeCue.Core
         public const string EffectDescription = "BrakeCue: buzz near the limit, thump past it";
 
         /// <summary>SimHub's game codes of the sims BrakeCue supports.</summary>
-        public static readonly string[] GameCodes = { "iracing", "rrre" };
+        public static readonly string[] GameCodes = { "iracing", "rrre", "fm8", "assettocorsaevo" };
 
         private static readonly string[] Corners = { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
 

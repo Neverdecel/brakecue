@@ -20,10 +20,32 @@ namespace BrakeCue.Core
         private double _overLimitUntil = double.NegativeInfinity;
         private bool _muted;
         private readonly HapticPattern _pattern = new HapticPattern();
+        private readonly BrakeCoach _coach = new BrakeCoach();
         private double _lastCloseness = double.NaN;
         private double _lastPredictTime;
         private double _closenessRate;
         private double _signalSince;
+        private bool _lockup;
+        private double _slipSince = double.NaN;
+        private double _absSince = double.NaN;
+        private bool _absRiding;
+        private bool _absOnly;
+        private bool _trailing;
+
+        // Off the pedal inside a stop: when and how fast, and the ticks since, kept in case the
+        // driver presses again and the stop goes on.
+        private double _releasedAt = double.NaN;
+        private double _releasedSpeedMs;
+        private readonly List<ZoneSample> _offPedal = new List<ZoneSample>();
+
+        /// <summary>Pedal below this share of the stop's peak is trailing off, not braking hard.</summary>
+        private const double TrailFraction = 0.7;
+        /// <summary>Speed (m/s) the car may have gained off the pedal and still be in the same stop.</summary>
+        private const double RejoinSpeedMarginMs = 0.5;
+        /// <summary>A learned limit pedal from here up means the car takes the whole pedal at that speed.</summary>
+        private const double FullPedal = 0.98;
+        /// <summary>A quarter of a 60 Hz tick: a time window that is a whole number of ticks must not hang on their jitter.</summary>
+        internal const double TickSlack = 0.004;
 
         private const double RateSmoothing = 0.3;
         private const double MaxLead = 0.15;
@@ -45,6 +67,9 @@ namespace BrakeCue.Core
 
         public CarProfile Profile { get; private set; }
 
+        /// <summary>The brake-point coach; it learns corners whether or not its tap is switched on.</summary>
+        public BrakeCoach Coach => _coach;
+
         /// <summary>Raised after a zone has been scored (and learned from, if accepted).</summary>
         public event Action<ZoneResult> ZoneFinished;
 
@@ -59,6 +84,8 @@ namespace BrakeCue.Core
         {
             Profile = profile;
             _zone = null;
+            ClearRelease();
+            _coach.Reset();
             ResetOutputs();
             State.ZonesLearned = profile?.ZonesLearned ?? 0;
         }
@@ -66,10 +93,21 @@ namespace BrakeCue.Core
         /// <summary>Call when telemetry stops (game paused / exited) so no zone spans the gap.</summary>
         public void Interrupt()
         {
-            if (_zone != null) _zone.Reject("telemetry interrupted");
+            // A stop the driver had already come off is complete; only one cut short is unusable.
+            if (_zone != null && !Released) _zone.Reject("telemetry interrupted");
             EndZone();
+            _coach.Interrupt();
             _lastTime = double.NaN;
         }
+
+        /// <summary>The driver is off the pedal, and the stop stays open in case of a second press.</summary>
+        private bool Released => !double.IsNaN(_releasedAt);
+
+        /// <summary>
+        /// A stop is in progress or has only just ended: it is not finished, and not yet handed to
+        /// <see cref="ZoneFinished"/>, until the time for a second press has passed.
+        /// </summary>
+        public bool ZoneOpen => _zone != null;
 
         public void Update(TelemetrySample x)
         {
@@ -77,15 +115,26 @@ namespace BrakeCue.Core
             _lastTime = x.Time;
             if (gap < 0 || gap > _s.MaxSampleGapSec)
             {
-                if (_zone != null) _zone.Reject("telemetry gap");
+                if (_zone != null && !Released) _zone.Reject("telemetry gap");
                 EndZone();
+                _coach.Interrupt();
             }
 
             UpdateZoneLifecycle(x);
+            _coach.Update(x, _s);
 
-            if (_zone == null)
+            if (_zone == null || Released)
             {
+                if (_zone != null) _offPedal.Add(OffPedalSample(x));
                 ResetOutputs();
+                // Between stops the pedal is free: the only place the coach's tap can play.
+                if (_coach.Tapping)
+                {
+                    State.Signal = CueSignal.BrakeHere;
+                    _pattern.Render(CueSignal.BrakeHere, 0, x.Time, _s);
+                    State.HapticLevel = _pattern.Level;
+                    State.HapticFrequency = _pattern.Frequency;
+                }
                 return;
             }
 
@@ -123,6 +172,14 @@ namespace BrakeCue.Core
             State.OverLimit = !slow && (overLimit || x.Time < _overLimitUntil);
             if (State.OverLimit) closeness = 1;
 
+            // Over the limit on ABS alone, recently: still "at the limit" for the driver. The thump
+            // needs ABS working right now; once it lets go, the hold must not start one.
+            _absOnly = State.OverLimit && x.AbsAvailable && !_lockup;
+            if (!_absOnly) _absSince = double.NaN;
+            else if (double.IsNaN(_absSince)) _absSince = x.Time;
+            _absRiding = _absOnly && _s.AbsThumpAfterSec > 0 && (x.Time - _absSince < _s.AbsThumpAfterSec || !overLimit);
+            _trailing = x.Brake < TrailFraction * Math.Max(_zone.MaxBrake, x.Brake);
+
             State.Closeness = closeness;
             State.PredictedCloseness = Predict(x.Time, closeness);
             State.CueIntensity = State.OverLimit ? 0 : Shape(State.PredictedCloseness, State.CueOnset, State.CuePeak);
@@ -146,7 +203,29 @@ namespace BrakeCue.Core
                 HapticLevel = State.HapticLevel,
                 LearnedLimit = State.LearnedLimit,
                 LearnedLimitBrake = State.LearnedLimitBrake,
+                WheelSlip = x.WheelSlip,
+                WheelSpeed = x.WheelSpeed,
+                Trail = _trailing,
             });
+        }
+
+        /// <summary>A tick off the pedal inside a stop: recorded only if the driver presses again.</summary>
+        private ZoneSample OffPedalSample(TelemetrySample x)
+        {
+            double speedMs = Math.Max(0, x.SpeedMs);
+            return new ZoneSample
+            {
+                Time = x.Time,
+                Brake = x.Brake,
+                SpeedMs = speedMs,
+                Decel = x.LongAccel.HasValue ? -x.LongAccel.Value : 0,
+                BandStartKmh = Profile != null ? Profile.BandStartFor(speedMs) : BandStart(speedMs),
+                AbsActive = x.AbsActive,
+                Signal = CueSignal.None,
+                WheelSlip = x.WheelSlip,
+                WheelSpeed = x.WheelSpeed,
+                Trail = true,
+            };
         }
 
         /// <summary>Layer 3: decel gain, blended with the learned limit.</summary>
@@ -156,8 +235,9 @@ namespace BrakeCue.Core
             double decel = -x.LongAccel.Value;
             State.Decel = decel;
 
-            bool lockup = _zone.UpdateDecel(x.Time, x.Brake, decel, x.AbsActive, x.AbsAvailable);
-            overLimit = AbsWorking(x) || lockup;
+            bool decelLockup = _zone.UpdateDecel(x.Time, x.Brake, decel, x.AbsActive, x.AbsAvailable);
+            _lockup = x.WheelSlip != null ? SlipLockup(x) : decelLockup;
+            overLimit = AbsWorking(x) || _lockup;
 
             State.DecelGain = _zone.Gain;
             State.PeakGain = _zone.PeakGain;
@@ -188,25 +268,64 @@ namespace BrakeCue.Core
             double threshold = State.LearnedLimitBrake > 0 ? State.LearnedLimitBrake : _s.FallbackBrakeThreshold;
             threshold = Math.Max(0.05, threshold);
             double closeness = Clamp01(x.Brake / threshold);
-            overLimit = AbsWorking(x) || (!x.AbsAvailable && x.Brake > threshold + 0.05);
+            _lockup = x.WheelSlip != null ? SlipLockup(x) : !x.AbsAvailable && x.Brake > threshold + 0.05;
+            overLimit = AbsWorking(x) || _lockup;
             return closeness;
+        }
+
+        /// <summary>
+        /// A wheel past the slip limit for LockupConfirmSec. Contact and kerbs swing decel both ways
+        /// without slip, so this neither misses a lockup nor thumps after a hit.
+        /// </summary>
+        private bool SlipLockup(TelemetrySample x)
+        {
+            double worst = 0;
+            foreach (double s in x.WheelSlip) worst = Math.Min(worst, s);
+            if (-worst < _s.LockupSlipRatio) _slipSince = double.NaN;
+            else if (double.IsNaN(_slipSince)) _slipSince = x.Time;
+            return !double.IsNaN(_slipSince) && x.Time - _slipSince >= _s.LockupConfirmSec - 1e-9;
         }
 
         private void UpdateZoneLifecycle(TelemetrySample x)
         {
+            bool pressed = x.Brake > _s.ZoneStartBrake && x.SpeedMs > _s.ZoneMinSpeedMs;
+            if (_zone != null && Released)
+            {
+                // Off the pedal. A press again straight away, with the car no faster than when the
+                // driver came off, is the same stop: released too early, or a dab to finish slowing
+                // down. A press after speeding up is the next corner, and silence ends the stop.
+                bool inTime = x.Time - _releasedAt <= _s.ZoneRejoinSec;
+                if (pressed && inTime && x.SpeedMs <= _releasedSpeedMs + RejoinSpeedMarginMs)
+                {
+                    _zone.Rejoin(_offPedal);
+                    ClearRelease();
+                    return;
+                }
+                if (!pressed && inTime) return;
+                EndZone();
+            }
+
             if (_zone == null)
             {
-                if (x.Brake > _s.ZoneStartBrake && x.SpeedMs > _s.ZoneMinSpeedMs)
-                    _zone = new BrakingZone(_s, x.Time, x.SpeedMs);
+                if (pressed) _zone = new BrakingZone(_s, x.Time, x.SpeedMs);
             }
             else if (x.Brake < _s.ZoneEndBrake)
             {
-                EndZone();
+                if (_s.ZoneRejoinSec <= 0) { EndZone(); return; }
+                _releasedAt = x.Time;
+                _releasedSpeedMs = x.SpeedMs;
             }
+        }
+
+        private void ClearRelease()
+        {
+            _releasedAt = double.NaN;
+            _offPedal.Clear();
         }
 
         private void EndZone()
         {
+            ClearRelease();
             if (_zone == null) return;
             var zone = _zone;
             _zone = null;
@@ -214,6 +333,7 @@ namespace BrakeCue.Core
 
             var result = ZoneLearner.Finish(zone, Profile, _s);
             State.ZoneScore = result.Score;
+            State.ZonePresses = result.Presses;
             State.LastZoneRejectReason = result.RejectReason;
             State.ZonesLearned = Profile?.ZonesLearned ?? 0;
             ZoneFinished?.Invoke(result);
@@ -236,6 +356,12 @@ namespace BrakeCue.Core
             _closenessRate = 0;
             _trail.Clear();
             _abs.Clear();
+            _lockup = false;
+            _slipSince = double.NaN;
+            _absSince = double.NaN;
+            _absRiding = false;
+            _absOnly = false;
+            _trailing = false;
             State.PredictedCloseness = 0;
             State.Signal = CueSignal.None;
             _pattern.Reset(_s);
@@ -266,8 +392,9 @@ namespace BrakeCue.Core
         /// <summary>
         /// One signal per phase of the stop, so they never compete. While applying: approach pulses,
         /// then a steady buzz at the limit. While releasing: silent unless the pedal is too much for
-        /// the falling grip (ease off). Over the limit wins everywhere. Small hysteresis keeps a value
-        /// hovering on a boundary from flicking between two patterns.
+        /// the falling grip (ease off). Over the limit wins everywhere, but says it in the phase's own
+        /// words: ABS while trailing off is "ease off", not "hold it here" followed by a thump. Small
+        /// hysteresis keeps a value hovering on a boundary from flicking between two patterns.
         /// </summary>
         /// <summary>
         /// A rhythm needs time to be recognised: at 2-8 pulses a second, a pattern that lasts 100 ms
@@ -290,13 +417,24 @@ namespace BrakeCue.Core
         private CueSignal PickSignal(TelemetrySample x)
         {
             if (_muted) return CueSignal.None;
-            if (State.OverLimit) return CueSignal.OverLimit;
+            if (State.OverLimit)
+            {
+                // Norisring, Calibra DTM: 60 % of thump time came below 40 % pedal at ~73 km/h, turning
+                // into the hairpins, and the buzz before it said "hold it here" while the driver was
+                // bleeding the pedal off. Brushing ABS on the way out is normal and stays silent; ABS
+                // that keeps working means too much pedal for the corner: ease off.
+                if (_trailing && _absOnly && _s.TrailCueEnabled)
+                    return _absRiding ? CueSignal.None : CueSignal.EaseOff;
+                return _absRiding ? CueSignal.AtLimit : CueSignal.OverLimit;
+            }
 
             bool releasing = x.Brake < Math.Max(_zone.MaxBrake, x.Brake) - ReleaseDrop;
             if (!releasing) _trail.Clear();
             if (releasing)
             {
-                if (!_s.TrailCueEnabled || State.LearnedLimitBrake <= 0) return CueSignal.None;
+                // A limit pedal at the end of the pedal's travel is no limit: every onset there came at
+                // full pedal, so the car has not shown that less would do it.
+                if (!_s.TrailCueEnabled || State.LearnedLimitBrake <= 0 || State.LearnedLimitBrake >= FullPedal) return CueSignal.None;
                 double ratio = x.Brake / State.LearnedLimitBrake;
                 double enter = State.Signal == CueSignal.EaseOff ? _s.TrailWarnRatio - 0.05 : _s.TrailWarnRatio;
                 return ratio >= enter && !RatioFalling(x.Time, ratio) ? CueSignal.EaseOff : CueSignal.None;
@@ -333,7 +471,9 @@ namespace BrakeCue.Core
             double active = 0;
             for (int i = 1; i < _abs.Count; i++)
                 if (_abs[i].Value) active += _abs[i].Key - _abs[i - 1].Key;
-            return x.AbsActive && active >= _s.AbsConfirmSec - 1e-9;
+            // Three ticks at 60 Hz are 50.0 ms, and real tick times wobble by a fraction of a
+            // millisecond: without some slack the same stop confirmed after three ticks or four.
+            return x.AbsActive && active >= _s.AbsConfirmSec - TickSlack;
         }
 
         /// <summary>

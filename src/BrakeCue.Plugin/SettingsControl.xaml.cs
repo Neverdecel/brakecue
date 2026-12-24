@@ -44,6 +44,8 @@ namespace BrakeCuePlugin
 
             Bind(LearningEnabledBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.LearningEnabled));
             Bind(RecordZonesBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.RecordZones));
+            Bind(AbTestBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.AbTestEnabled));
+            Bind(BrakeCoachBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.BrakeCoachEnabled));
 
             AddNumber(FeelPanel, "Buzz strength (0..100)", nameof(BrakeCueSettings.BuzzStrength), "Pulses and steady buzz alike; the meaning is in the rhythm.");
             AddNumber(FeelPanel, "Thump strength (0..100)", nameof(BrakeCueSettings.ThumpStrength), "Past the limit (ABS / lockup).");
@@ -62,10 +64,10 @@ namespace BrakeCuePlugin
             AddNumber(LearningPanel, "Min zones per band", nameof(BrakeCueSettings.MinSamplesPerBand), "Before this, a band uses the gain-based Closeness only.");
             AddNumber(LearningPanel, "Full-trust zones", nameof(BrakeCueSettings.FullTrustSamples), "Zones at which the learned limit fully replaces the gain-based Closeness.");
             AddNumber(LearningPanel, "Speed band width (km/h)", nameof(BrakeCueSettings.SpeedBandWidthKmh), "Applies on the next car load. A car learned with another width starts over (old file kept as .bak).");
-            AddNumber(LearningPanel, "Near-peak fraction", nameof(BrakeCueSettings.NearPeakFraction), "Decel at or above this fraction of the limit counts as 'near peak' when scoring a zone.");
 
             AddNumber(DetectionPanel, "Zone start brake", nameof(BrakeCueSettings.ZoneStartBrake), "Brake input (0..1) that starts a braking zone.");
             AddNumber(DetectionPanel, "Zone end brake", nameof(BrakeCueSettings.ZoneEndBrake), "Brake input (0..1) that ends it.");
+            AddNumber(DetectionPanel, "Zone rejoin (s)", nameof(BrakeCueSettings.ZoneRejoinSec), "Pressing again within this time of coming off, no faster than then, continues the same stop. 0 = every press is its own zone.");
             AddNumber(DetectionPanel, "Zone min speed (m/s)", nameof(BrakeCueSettings.ZoneMinSpeedMs), "");
             AddNumber(DetectionPanel, "Gain min brake", nameof(BrakeCueSettings.GainMinBrake), "Pedal below this is bite / deadzone and not used for the gain.");
             AddNumber(DetectionPanel, "Gain brake step", nameof(BrakeCueSettings.GainBrakeStep), "Pedal increase between two gain measurements.");
@@ -74,6 +76,7 @@ namespace BrakeCuePlugin
             AddNumber(DetectionPanel, "Lockup drop fraction", nameof(BrakeCueSettings.LockupDropFraction), "Same, as a fraction of the recent decel. Both must be exceeded.");
             AddNumber(DetectionPanel, "Lockup window (s)", nameof(BrakeCueSettings.LockupWindowSec), "");
             AddNumber(DetectionPanel, "Over-limit hold (s)", nameof(BrakeCueSettings.OverLimitHoldSec), "Minimum length of the over-limit thump.");
+            AddNumber(DetectionPanel, "ABS thump after (s)", nameof(BrakeCueSettings.AbsThumpAfterSec), "ABS cars: working ABS buzzes \"at the limit\" first and thumps only when held this long. 0 = thump at once.");
             AddNumber(DetectionPanel, "Fallback brake threshold", nameof(BrakeCueSettings.FallbackBrakeThreshold), "Limit pedal when no decel channel exists and nothing is learned.");
             AddNumber(DetectionPanel, "Min zone length (s)", nameof(BrakeCueSettings.MinZoneDurationSec), "Shorter zones are not learned from.");
             AddNumber(DetectionPanel, "Max plausible decel (m/s²)", nameof(BrakeCueSettings.MaxPlausibleDecelMs2), "Above this the zone is treated as contact.");
@@ -214,7 +217,7 @@ namespace BrakeCuePlugin
         /// <summary>Plain-language learning progress: how much of the speed range is learned, and how grip has moved.</summary>
         private void RefreshLearning()
         {
-            if (string.IsNullOrEmpty(_plugin.CurrentCarId)) { LearningText.Text = "Waiting for a session in iRacing or RaceRoom."; return; }
+            if (string.IsNullOrEmpty(_plugin.CurrentCarId)) { LearningText.Text = "Waiting for a session in iRacing, RaceRoom, Forza Motorsport or Assetto Corsa EVO."; return; }
             var p = _plugin.SnapshotProfile(_plugin.CurrentCarId);
             if (p == null) return;
             int trusted = p.Bands.Count(b => b.Samples >= _plugin.Settings.MinSamplesPerBand);
@@ -244,7 +247,7 @@ namespace BrakeCuePlugin
             if (string.IsNullOrEmpty(car))
             {
                 BandGrid.ItemsSource = null;
-                CarSummary.Text = "No learned data yet. Drive a few laps in iRacing.";
+                CarSummary.Text = "No learned data yet. Drive a few laps.";
                 return;
             }
 
@@ -256,7 +259,7 @@ namespace BrakeCuePlugin
                 Samples = b.Samples,
                 PeakDecel = b.PeakDecel,
                 LimitDecel = b.LimitDecel,
-                LimitBrake = b.LimitBrake,
+                LimitBrake = b.BestLimitBrake(),
                 LimitSamples = b.LimitSamples,
             }).ToList();
             CarSummary.Text = string.Format(CultureInfo.CurrentCulture, "{0} zones learned, {1} km/h bands, grip {2:F2}{3}.",
@@ -281,6 +284,11 @@ namespace BrakeCuePlugin
         private void OnTestThump(object sender, RoutedEventArgs e)
         {
             _plugin?.StartTest(CueSignal.OverLimit);
+        }
+
+        private void OnTestBrakeTap(object sender, RoutedEventArgs e)
+        {
+            _plugin?.StartTest(CueSignal.BrakeHere);
         }
 
         private void OnRefreshCars(object sender, RoutedEventArgs e)

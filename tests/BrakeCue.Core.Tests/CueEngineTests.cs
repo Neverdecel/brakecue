@@ -71,7 +71,9 @@ namespace BrakeCue.Core.Tests
         [Fact]
         public void HapticSwitchesBetweenBuzzAndThump()
         {
-            var s = new BrakeCueSettings { BuzzFrequencyHz = 45, BuzzStrength = 80, ThumpFrequencyHz = 15, ThumpStrength = 90 };
+            // AbsThumpAfterSec = 0 and no ease-off cue: every over-limit tick thumps, also while
+            // trailing off, so the mapping is tested on its own.
+            var s = new BrakeCueSettings { BuzzFrequencyHz = 45, BuzzStrength = 80, ThumpFrequencyHz = 15, ThumpStrength = 90, AbsThumpAfterSec = 0, TrailCueEnabled = false };
             var car = new SimCar { HasAbs = true };
             var states = Run(NewEngine(s), car.Zone(200, 1.3));
 
@@ -193,6 +195,37 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
+        public void WheelSlipDecidesLockupsWhereTheSimReportsIt()
+        {
+            // Forza TCR, wet, zone 21: all four wheels locked at 98 % pedal, decel steady at 14-15.
+            var e = NewEngine();
+            double t = 0;
+            bool locked = false;
+            for (int i = 0; i < 60; i++, t += 1 / 60.0)
+            {
+                double slip = i < 20 ? -0.8 : -9;
+                e.Update(new TelemetrySample { Time = t, Brake = 0.98, SpeedMs = 55, LongAccel = -14.5, WheelSlip = new[] { slip, slip, -0.6, -0.6 } });
+                if (i < 24) Assert.False(e.State.OverLimit, $"thump at {t:F2}s");
+                locked |= e.State.OverLimit;
+            }
+            Assert.True(locked);
+        }
+
+        [Fact]
+        public void ContactIsNotALockupWhenSlipIsKnown()
+        {
+            // Forza zone 19: a hit spiked decel to 39, then back to 12 at a held pedal. Slip stayed normal.
+            var e = NewEngine();
+            double t = 0;
+            for (int i = 0; i < 60; i++, t += 1 / 60.0)
+            {
+                double d = i < 20 ? 14 : i < 26 ? 39 : 12;
+                e.Update(new TelemetrySample { Time = t, Brake = 0.69, SpeedMs = 30, LongAccel = -d, WheelSlip = new[] { -0.9, -1.0, -0.8, -1.1 } });
+                Assert.False(e.State.OverLimit, $"thump at {t:F2}s");
+            }
+        }
+
+        [Fact]
         public void CleanStopNeverReportsOverLimit()
         {
             var car = new SimCar { HasAbs = false };
@@ -229,13 +262,177 @@ namespace BrakeCue.Core.Tests
                 Assert.False(e.State.OverLimit, $"blip thumped at tick {i}");
             }
             // ABS working: on for several ticks running.
-            bool thump = false;
+            bool over = false;
             for (int i = 0; i < 6; i++, t += 1 / 60.0)
             {
                 e.Update(new TelemetrySample { Time = t, Brake = 0.5, SpeedMs = 44, LongAccel = -12, AbsActive = true, AbsAvailable = true });
-                thump |= e.State.Signal == CueSignal.OverLimit;
+                over |= e.State.OverLimit;
             }
-            Assert.True(thump);
+            Assert.True(over);
+        }
+
+        [Fact]
+        public void WorkingAbsBuzzesFirstAndThumpsOnlyWhenHeld()
+        {
+            var e = NewEngine(new BrakeCueSettings { AbsThumpAfterSec = 0.5 });
+            double t = 0;
+            var signals = new List<CueSignal>();
+            for (int i = 0; i < 60; i++, t += 1 / 60.0)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.5, SpeedMs = 44, LongAccel = -12, AbsActive = i >= 5, AbsAvailable = true });
+                signals.Add(e.State.Signal);
+            }
+            // Brushing ABS is at the limit, not past it: the buzz, for the first half second.
+            int firstAbs = signals.FindIndex(x => x == CueSignal.AtLimit);
+            int firstThump = signals.IndexOf(CueSignal.OverLimit);
+            Assert.True(firstAbs >= 0, "no buzz on ABS");
+            Assert.True(firstThump > 0, "ABS held for 0.9 s never thumped");
+            Assert.InRange((firstThump - 5) / 60.0, 0.5, 0.6);
+        }
+
+        [Fact]
+        public void AbsLettingGoNeverStartsAThump()
+        {
+            var e = NewEngine(new BrakeCueSettings { AbsThumpAfterSec = 0.3 });
+            double t = 0;
+            for (int i = 0; i < 60; i++, t += 1 / 60.0)
+            {
+                // ABS works just under the delay, then lets go: the over-limit hold must stay a buzz.
+                e.Update(new TelemetrySample { Time = t, Brake = 0.5, SpeedMs = 44, LongAccel = -12, AbsActive = i >= 5 && i < 22, AbsAvailable = true });
+                Assert.NotEqual(CueSignal.OverLimit, e.State.Signal);
+            }
+        }
+
+        /// <summary>Feeds a pedal held for a time against a car slowing at 18 m/s² per full pedal.</summary>
+        private sealed class Drive
+        {
+            public readonly CueEngine Engine = NewEngine();
+            public readonly List<ZoneResult> Finished = new List<ZoneResult>();
+            public double Time, SpeedMs = 60;
+
+            public Drive()
+            {
+                Engine.ZoneFinished += Finished.Add;
+            }
+
+            public void Hold(double brake, double seconds, double gainMsPerTick = 0)
+            {
+                for (int i = 0; i < (int)System.Math.Round(seconds * 60); i++)
+                {
+                    Engine.Update(new TelemetrySample { Time = Time, Brake = brake, SpeedMs = SpeedMs, LongAccel = -18 * brake, AbsAvailable = true });
+                    SpeedMs += gainMsPerTick - 18 * brake / 60;
+                    Time += 1 / 60.0;
+                }
+            }
+        }
+
+        [Fact]
+        public void PressingAgainStraightAfterComingOffIsTheSameStop()
+        {
+            // Norisring, last hairpin: off the brake at 77 km/h, back on at 15-33 % 0.3 s later.
+            var d = new Drive();
+            d.Hold(0.9, 1.5);
+            d.Hold(0, 0.3);
+            Assert.Empty(d.Finished);
+            Assert.False(d.Engine.State.InZone); // off the pedal there is nothing to say
+            d.Hold(0.25, 0.5);
+            Assert.True(d.Engine.State.InZone);
+            d.Hold(0, 1.0);
+
+            var stop = Assert.Single(d.Finished);
+            Assert.Equal(2, stop.Presses);
+            Assert.Equal(2, d.Engine.State.ZonePresses);
+            Assert.InRange(stop.Zone.Duration, 2.2, 2.35); // both presses and the gap between them
+            Assert.True(stop.Learned);
+        }
+
+        [Fact]
+        public void PressingAgainLaterOrAfterSpeedingUpIsTheNextCorner()
+        {
+            var late = new Drive();
+            late.Hold(0.9, 1.0);
+            late.Hold(0, 1.0);
+            late.Hold(0.4, 0.5);
+            late.Hold(0, 1.0);
+            Assert.Equal(2, late.Finished.Count);
+            Assert.All(late.Finished, z => Assert.Equal(1, z.Presses));
+
+            // A chicane: on the throttle between its two parts, so the second press is a new stop
+            // however soon it comes.
+            var chicane = new Drive();
+            chicane.Hold(0.9, 1.0);
+            chicane.Hold(0, 0.3, gainMsPerTick: 0.1);
+            chicane.Hold(0.4, 0.5);
+            chicane.Hold(0, 1.0);
+            Assert.Equal(2, chicane.Finished.Count);
+        }
+
+        [Fact]
+        public void AFootBouncingOffThePedalIsNotASecondPress()
+        {
+            var d = new Drive();
+            d.Hold(0.9, 1.5);
+            d.Hold(0, 0.05);
+            d.Hold(0.07, 0.05);
+            d.Hold(0, 1.0);
+            var stop = Assert.Single(d.Finished);
+            Assert.Equal(1, stop.Presses);
+        }
+
+        [Fact]
+        public void AStopTheDriverHadComeOffIsKeptWhenTelemetryStops()
+        {
+            var done = new Drive();
+            done.Hold(0.9, 1.0);
+            done.Hold(0, 0.1);
+            done.Engine.Interrupt(); // paused straight after the corner
+            Assert.Equal("", Assert.Single(done.Finished).RejectReason);
+
+            var cut = new Drive();
+            cut.Hold(0.9, 1.0);
+            cut.Engine.Interrupt(); // paused with the foot still on the brake
+            Assert.Equal("telemetry interrupted", Assert.Single(cut.Finished).RejectReason);
+        }
+
+        [Fact]
+        public void AbsWhileTrailingOffIsEaseOffNotTheBuzzOrTheThump()
+        {
+            // Norisring: 60 % of thump time came below 40 % pedal, turning into the hairpins.
+            var e = NewEngine();
+            double t = 0;
+            for (int i = 0; i < 30; i++, t += 1 / 60.0)
+                e.Update(new TelemetrySample { Time = t, Brake = 0.9, SpeedMs = 50, LongAccel = -16, AbsAvailable = true });
+            var signals = new List<CueSignal>();
+            for (int i = 0; i < 90; i++, t += 1 / 60.0)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.3, SpeedMs = 25, LongAccel = -8, AbsActive = true, AbsAvailable = true });
+                signals.Add(e.State.Signal);
+            }
+            Assert.DoesNotContain(CueSignal.OverLimit, signals);
+            Assert.DoesNotContain(CueSignal.AtLimit, signals);
+            // Brushing ABS on the way out is normal: silent. Kept up for half a second, ease off.
+            int first = signals.IndexOf(CueSignal.EaseOff);
+            Assert.InRange(first / 60.0, 0.5, 0.65);
+            Assert.All(signals.Take(first), s => Assert.Equal(CueSignal.None, s));
+        }
+
+        [Fact]
+        public void AbsWithThePedalStillHardKeepsTheBuzzAndTheThump()
+        {
+            // Eased a little from the peak, still braking hard: the straight-line rules apply.
+            var e = NewEngine();
+            double t = 0;
+            for (int i = 0; i < 30; i++, t += 1 / 60.0)
+                e.Update(new TelemetrySample { Time = t, Brake = 1.0, SpeedMs = 60, LongAccel = -18, AbsAvailable = true });
+            var signals = new List<CueSignal>();
+            for (int i = 0; i < 60; i++, t += 1 / 60.0)
+            {
+                e.Update(new TelemetrySample { Time = t, Brake = 0.8, SpeedMs = 45, LongAccel = -17, AbsActive = true, AbsAvailable = true });
+                signals.Add(e.State.Signal);
+            }
+            Assert.Contains(CueSignal.AtLimit, signals);
+            Assert.Contains(CueSignal.OverLimit, signals);
+            Assert.DoesNotContain(CueSignal.EaseOff, signals);
         }
 
         [Fact]

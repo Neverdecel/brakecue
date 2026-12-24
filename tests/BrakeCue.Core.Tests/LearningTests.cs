@@ -19,6 +19,7 @@ namespace BrakeCue.Core.Tests
             for (int i = 0; i < zones; i++)
                 foreach (var x in car.Zone(EntrySpeeds[i % EntrySpeeds.Length], pedal(i / EntrySpeeds.Length), trailKmh: 70))
                     e.Update(x);
+            e.Interrupt(); // the last stop stays open for a second press until told the driving is over
             return e;
         }
 
@@ -74,6 +75,7 @@ namespace BrakeCue.Core.Tests
 
             // One terrible stop: stab way past the limit.
             foreach (var x in car.Zone(200, 2.0, rampSec: 0.05)) e.Update(x);
+            e.Interrupt();
 
             foreach (var b in p.Bands.Where(b => before.ContainsKey(b.BandStartKmh)))
                 Assert.InRange(b.BestDecel(), 0.9 * before[b.BandStartKmh], 1.1 * before[b.BandStartKmh]);
@@ -92,12 +94,14 @@ namespace BrakeCue.Core.Tests
             Train(dry, p, s, 24, pedal);
             Assert.InRange(LimitModel.LimitDecel(p, v, s), 0.9 * dry.PeakDecel(v), 1.1 * dry.PeakDecel(v));
 
-            // Rain: about two laps of four braking zones each.
-            Train(wet, p, s, 8, pedal);
+            // Rain: about two laps of four braking zones each. Braking as in the dry, the driver is
+            // on the ABS in every one of them, and five zones that all show the limit a fifth lower
+            // or more are what it takes: fewer agreed by chance on a dry track (Mantorp, A110 Cup).
+            Train(wet, p, s, 8, i => 1.2);
             Assert.InRange(LimitModel.LimitDecel(p, v, s), 0.9 * wet.PeakDecel(v), 1.1 * wet.PeakDecel(v));
 
             // And back to dry just as quickly.
-            Train(dry, p, s, 8, pedal);
+            Train(dry, p, s, 8, i => 1.2);
             Assert.InRange(LimitModel.LimitDecel(p, v, s), 0.9 * dry.PeakDecel(v), 1.1 * dry.PeakDecel(v));
         }
 
@@ -116,8 +120,152 @@ namespace BrakeCue.Core.Tests
                     if (x.Brake > 0 && x.Brake < 0.06) x.AbsActive = true;
                     e.Update(x);
                 }
+            e.Interrupt();
             Assert.NotEmpty(p.Bands);
             Assert.All(p.Bands, b => Assert.Equal(0, b.LimitSamples));
+        }
+
+        [Fact]
+        public void AbsWhileTrailingOffIsNotTheLimitPedal()
+        {
+            // Norisring: turning into the hairpins ABS came in at 15-30 % pedal. Learned as the
+            // limit pedal for 40-80 km/h, it made the ease-off cue fire in the middle of the stop.
+            var car = new SimCar();
+            var p = new CarProfile("gt3", 40);
+            var e = new CueEngine(new BrakeCueSettings());
+            e.SetProfile(p);
+            for (int i = 0; i < 12; i++)
+            {
+                double peak = 0;
+                foreach (var x in car.Zone(200, 0.9, trailKmh: 120, trailSec: 1.5))
+                {
+                    peak = Math.Max(peak, x.Brake);
+                    if (x.Brake > 0.1 && x.Brake < 0.5 * peak) x.AbsActive = true; // the corner takes the grip
+                    e.Update(x);
+                }
+            }
+            e.Interrupt();
+            Assert.NotEmpty(p.Bands);
+            Assert.All(p.Bands, b => Assert.Equal(0, b.LimitSamples));
+        }
+
+        [Fact]
+        public void TheLimitPedalIsNeverBelowAPedalHeldClean()
+        {
+            // ABS over a kerb on the way up the pedal, at less than half of what is then held for
+            // the rest of the stop without it: the hold says more about the limit than the onset.
+            var car = new SimCar();
+            var p = new CarProfile("gt3", 40);
+            var s = new BrakeCueSettings();
+            var e = new CueEngine(s);
+            e.SetProfile(p);
+            for (int i = 0; i < 12; i++)
+            {
+                bool rising = true;
+                double last = 0;
+                foreach (var x in car.Zone(195, 0.9, rampSec: 0.6, trailKmh: 100))
+                {
+                    rising &= x.Brake >= last;
+                    last = x.Brake;
+                    if (rising && x.Brake > 0.13 && x.Brake < 0.22) x.AbsActive = true;
+                    e.Update(x);
+                }
+            }
+            e.Interrupt();
+
+            var band = p.FindBand(160);
+            Assert.True(band.LimitSamples >= s.MinSamplesPerBand, $"onsets {band.LimitSamples}");
+            Assert.InRange(band.LimitBrake, 0.1, 0.25);
+            double held = 0.9 * car.LimitPedal(170 / 3.6);
+            Assert.InRange(LimitModel.LimitBrake(p, 180 / 3.6, s), 0.95 * held, 1.1 * held);
+        }
+
+        /// <summary>
+        /// A stop in an ABS car as RaceRoom reports it: the pedal goes past the limit, and as ABS
+        /// comes in decel dips to <paramref name="dip"/> of the limit for a few ticks, then holds it.
+        /// </summary>
+        private static IEnumerable<TelemetrySample> StopWithAbsDip(double startTime, double dip, double limit = 18, double fromMs = 67.6)
+        {
+            // From 243 km/h by default, so the car drops into the 200-240 band a tenth of a second
+            // before ABS: what that band then holds from before the onset is mostly the dip.
+            double v = fromMs;
+            int absTicks = 0, i = 0;
+            for (; v > 30; i++)
+            {
+                double pedal = Math.Min(1, i / 18.0);
+                bool abs = pedal * 22 > 1.05 * limit;
+                if (abs) absTicks++;
+                double decel = Math.Min(limit, pedal * 22);
+                if (abs && absTicks <= 5) decel = dip * limit;
+                yield return new TelemetrySample { Time = startTime + i / 60.0, Brake = pedal, SpeedMs = v, LongAccel = -decel, AbsActive = abs, AbsAvailable = true, YawRate = 0 };
+                v -= decel / 60;
+            }
+            yield return new TelemetrySample { Time = startTime + i / 60.0, SpeedMs = v, LongAccel = 0, AbsAvailable = true, YawRate = 0 };
+        }
+
+        [Fact]
+        public void TheDipAsAbsComesInDoesNotMoveTheGripFactor()
+        {
+            // Norisring, dry: the decel just before the confirmed ABS onset read anything from 2 to
+            // 14 m/s² in one band, depending on how deep that stop's dip was, and three low ones in
+            // a row took the grip factor from 1.00 to 0.84 during the best stops of the race.
+            var p = new CarProfile("dtm", 40);
+            var e = new CueEngine(new BrakeCueSettings());
+            e.SetProfile(p);
+            double t = 0;
+            for (int i = 0; i < 16; i++, t += 20)
+                foreach (var x in StopWithAbsDip(t, dip: i < 8 ? 0.9 : 0.35)) e.Update(x);
+            e.Interrupt();
+
+            Assert.Equal(1.0, p.Grip, 3);
+            var band = p.FindBand(200);
+            Assert.True(band.LimitSamples >= 6, $"onsets {band.LimitSamples}");
+            Assert.InRange(band.LimitDecel, 0.9 * 18, 1.05 * 18);
+        }
+
+        [Fact]
+        public void AFewHardStopsAfterCorneringAbsAreNotMoreGrip()
+        {
+            // Mantorp, A110 Cup, dry: a car that is on its ABS into every corner. With the wheel
+            // turned ABS held 6-9 m/s² in the 120-160 km/h band, in a straight line 13-14. Three
+            // straight stops in a row read as 1.3 to 1.7 times the grip learned from the others,
+            // and the factor went from 1.00 to 1.40 in the middle of a session.
+            var p = new CarProfile("cup", 40);
+            var e = new CueEngine(new BrakeCueSettings());
+            e.SetProfile(p);
+            double t = 0;
+            double[] held = { 8, 8.5, 8, 9, 8, 8.2, 8.6, 8, 13.5, 13.9, 12.8, 8, 8.5, 9, 13.6, 8.1 };
+            foreach (double limit in held)
+            {
+                foreach (var x in StopWithAbsDip(t, dip: 0.9, limit: limit, fromMs: 62)) e.Update(x);
+                t += 20;
+            }
+            e.Interrupt();
+
+            Assert.True(p.FindBand(200).LimitSamples >= 10, $"onsets {p.FindBand(200).LimitSamples}");
+            Assert.Equal(1.0, p.Grip, 3);
+        }
+
+        [Fact]
+        public void ScoreIsTheShareOfTheLimitUsedAndAbsIsNoPenalty()
+        {
+            // Norisring: the best stop of the race (17.4 m/s², pedal pinned, ABS for 1.5 s) scored 0.
+            var car = new SimCar();
+            var p = new CarProfile("gt3", 40);
+            var s = new BrakeCueSettings();
+            var e = Train(car, p, s, 40, i => i % 3 == 0 ? 1.2 : 0.97);
+
+            double Stop(double pedalFraction)
+            {
+                foreach (var x in car.Zone(200, pedalFraction, trailKmh: 70)) e.Update(x);
+                e.Interrupt();
+                return e.State.ZoneScore;
+            }
+            double onAbs = Stop(1.3), atTheLimit = Stop(0.97), timid = Stop(0.45);
+            Assert.InRange(onAbs, 0.85, 1.0);
+            Assert.InRange(atTheLimit, 0.85, 1.0);
+            Assert.True(timid < 0.75, $"timid {timid:F2}");
+            Assert.True(timid < onAbs - 0.15, $"timid {timid:F2} on ABS {onAbs:F2}");
         }
 
         [Fact]
@@ -159,6 +307,7 @@ namespace BrakeCue.Core.Tests
             var e = new CueEngine(new BrakeCueSettings());
             e.SetProfile(p);
             foreach (var x in car.Zone(200, 0.97, inPit: true)) e.Update(x);
+            e.Interrupt();
             Assert.Equal("pit lane", e.State.LastZoneRejectReason);
             Assert.Empty(p.Bands);
             Assert.Equal(0, p.ZonesLearned);

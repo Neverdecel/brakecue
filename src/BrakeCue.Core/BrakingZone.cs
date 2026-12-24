@@ -21,6 +21,14 @@ namespace BrakeCue.Core
         public double HapticLevel;
         public double LearnedLimit;
         public double LearnedLimitBrake;
+        public double[] WheelSlip;
+        public double[] WheelSpeed;
+
+        /// <summary>
+        /// Trailing off: the pedal is well below the stop's peak. ABS here is the corner taking the
+        /// grip, so it says nothing about how hard the pedal can be pressed in a straight line.
+        /// </summary>
+        public bool Trail;
     }
 
     /// <summary>
@@ -44,6 +52,7 @@ namespace BrakeCue.Core
         private double _lockupRefDecel;
         private double _dropSince = double.NaN;
         private double _dropRefDecel;
+        private bool _rejoined;
 
         public BrakingZone(BrakeCueSettings settings, double startTime, double startSpeedMs)
         {
@@ -56,6 +65,9 @@ namespace BrakeCue.Core
         public double StartSpeedMs { get; }
         public double EndTime { get; private set; }
         public double MaxBrake { get; private set; }
+
+        /// <summary>Times the pedal was pressed in this stop: 1, plus one for every press again after coming off.</summary>
+        public int Presses { get; private set; } = 1;
 
         /// <summary>Smoothed extra decel per extra brake input (m/s² per unit pedal).</summary>
         public double Gain { get; private set; }
@@ -110,8 +122,33 @@ namespace BrakeCue.Core
         {
             EndTime = sample.Time;
             if (sample.Brake > MaxBrake) MaxBrake = sample.Brake;
+            // A press counts once it leaves the bite range: a foot bouncing off the pedal is not one.
+            if (_rejoined && sample.Brake >= _s.GainMinBrake)
+            {
+                Presses++;
+                _rejoined = false;
+            }
             if (_samples.Count < MaxRecordedSamples) _samples.Add(sample);
             else Reject("zone too long");
+        }
+
+        /// <summary>
+        /// The driver pressed again shortly after coming off: the same stop goes on. The ticks in
+        /// between are kept so the record has no hole, and the new press is measured on its own:
+        /// the gain and decel of the first say nothing about it.
+        /// </summary>
+        public void Rejoin(IEnumerable<ZoneSample> offPedal)
+        {
+            foreach (var x in offPedal) Record(x);
+            _rejoined = true;
+            _anchorBrake = double.NaN;
+            _hasGain = false;
+            Gain = 0;
+            PeakGain = 0;
+            BrakeRising = false;
+            _recentDecel.Clear();
+            _lockupLatched = false;
+            _dropSince = double.NaN;
         }
 
         private void UpdateGain(double brake, double decel)

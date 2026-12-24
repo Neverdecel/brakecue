@@ -56,6 +56,7 @@
                         <Button Content="Test approach" Padding="10,2" Click="OnTestApproach" />
                         <Button Content="Test ease off" Padding="10,2" Margin="8,0,0,0" Click="OnTestEaseOff" />
                         <Button Content="Test thump" Padding="10,2" Margin="8,0,0,0" Click="OnTestThump" />
+                        <Button Content="Test brake tap" Padding="10,2" Margin="8,0,0,0" Click="OnTestBrakeTap" />
                     </StackPanel>
                     <StackPanel x:Name="FeelPanel" />
                     <CheckBox x:Name="TrailCueBox" Content="Ease-off cue while releasing (double pulse)" Margin="0,6,0,0" />
@@ -123,6 +124,8 @@
                                        Text="Every session (sim, car, track or session change) starts from scratch and learns the limit within a few corners. A car-wide grip factor follows rain, a drying line or cold tyres." />
                             <CheckBox x:Name="LearningEnabledBox" Content="Learn from telemetry" Margin="0,0,0,6" />
                             <CheckBox x:Name="RecordZonesBox" Content="Keep a recording of every braking zone (PluginsData\Common\BrakeCue\Recordings)" Margin="0,0,0,6" />
+                            <CheckBox x:Name="BrakeCoachBox" Content="Brake-point coach (training): a tap where to brake, moved later while your minimum speed holds. Best used solo." Margin="0,0,0,6" />
+                            <CheckBox x:Name="AbTestBox" Content="A/B test: switch the cue on and off in random lap blocks and log them (PluginsData\Common\BrakeCue\ABTest)" Margin="0,0,0,6" />
                             <StackPanel x:Name="LearningPanel" />
                         </StackPanel>
                     </GroupBox>

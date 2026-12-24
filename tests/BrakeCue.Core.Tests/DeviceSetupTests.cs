@@ -37,7 +37,7 @@ namespace BrakeCue.Core.Tests
         {
             var health = DeviceSetup.Inspect(Fixture(), Simagic);
 
-            var p = Assert.Single(health); // iRacing and RaceRoom both fall back to the default profile
+            var p = Assert.Single(health); // all supported sims fall back to the default profile
             Assert.Equal("Default profile", p.Name);
             Assert.False(p.HasEffect);
             Assert.Contains("ABSActiveEffect", p.Conflicts);
@@ -116,12 +116,14 @@ namespace BrakeCue.Core.Tests
             Assert.Contains("ABSActiveEffect", p.Conflicts);
         }
 
-        [Fact]
-        public void A_sim_with_its_own_profile_gets_the_effect_there()
+        [Theory]
+        [InlineData("iracing")]
+        [InlineData("assettocorsaevo")]
+        public void A_sim_with_its_own_profile_gets_the_effect_there(string game)
         {
             var doc = Fixture();
             string ats = (string)Profile(doc, "American Truck Simulator")["ProfileId"];
-            doc["Settings"]["LastGameProfiles"]["iracing"] = ats;
+            doc["Settings"]["LastGameProfiles"][game] = ats;
 
             DeviceSetup.Apply(doc, Instance, Simagic, 100, false, null);
 
