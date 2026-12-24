@@ -16,6 +16,16 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet test tests/BrakeCue.Core.Tests/BrakeCue.Core.Tests.csproj --configuration Release
 
+  core-tests-windows:
+    # The installer's file handling (locks, replacing files) differs on Windows, where it is used.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tests/BrakeCue.Core.Tests/BrakeCue.Core.Tests.csproj --configuration Release
+
   telemetry-worker:
     runs-on: ubuntu-latest
     steps:
