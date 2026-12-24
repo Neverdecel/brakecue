@@ -1,0 +1,41 @@
+name: Bug report
+description: Something is broken, or the cue felt wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a cue that felt wrong, say in which corner or lap, and what you felt (pulses, buzz, double pulse, thump).
+    validations:
+      required: true
+  - type: dropdown
+    id: sim
+    attributes:
+      label: Sim
+      options: [iRacing, RaceRoom, Forza Motorsport, Assetto Corsa EVO, Other, Not sim related]
+    validations:
+      required: true
+  - type: input
+    id: car_track
+    attributes:
+      label: Car and track
+  - type: input
+    id: pedals
+    attributes:
+      label: Pedals or shaker
+      placeholder: Simagic P1000 with haptic reactor
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: BrakeCue and SimHub version
+      placeholder: BrakeCue 0.2.0, SimHub 9.x
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Recording or log
+      description: Zip the session's folder from SimHub\PluginsData\Common\BrakeCue\Recordings and drop it here. For errors, add the BrakeCue lines from SimHub's log. Issues are public, so check a log for anything private first.

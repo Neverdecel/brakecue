@@ -1,0 +1,317 @@
+{
+  "sessions": [
+    {
+      "session": "porsche992rgt3_zandvoort 2023 gp 2026-10-22 12-45-23",
+      "car": "Porsche 911 GT3 R (992)",
+      "track": "Circuit Zandvoort - Grand Prix"
+    }
+  ],
+  "laps": {
+    "on": 5,
+    "off": 4,
+    "clean_on": 5,
+    "clean_off": 4
+  },
+  "braking_corners": 9,
+  "corner": [
+    {
+      "on_minus_off": -0.042,
+      "ci95": [
+        -0.075,
+        -0.0035
+      ],
+      "off_mean": 10.3293,
+      "relative": -0.0041,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.9815,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": true,
+      "verdict": "better with BrakeCue"
+    },
+    {
+      "on_minus_off": -0.2056,
+      "ci95": [
+        -0.5,
+        0.1
+      ],
+      "off_mean": 0.4722,
+      "relative": -0.4353,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.896,
+      "metric": "front_lock_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": true,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.2139,
+      "ci95": [
+        -0.6489,
+        1.0544
+      ],
+      "off_mean": 114.6194,
+      "relative": 0.0019,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.6865,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.0466,
+      "ci95": [
+        -0.2037,
+        0.1111
+      ],
+      "off_mean": 2.5285,
+      "relative": -0.0184,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.719,
+      "metric": "brake_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.0354,
+      "ci95": [
+        -0.0685,
+        -0.0039
+      ],
+      "off_mean": 0.8961,
+      "relative": -0.0395,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.0115,
+      "metric": "mean_decel_g",
+      "unit": "g",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "worse with BrakeCue"
+    },
+    {
+      "on_minus_off": -0.1036,
+      "ci95": [
+        -0.1544,
+        -0.0532
+      ],
+      "off_mean": 0.1566,
+      "relative": -0.6618,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "decel_use",
+      "unit": "share",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "worse with BrakeCue"
+    },
+    {
+      "on_minus_off": 1.8889,
+      "ci95": [
+        0.8331,
+        3.1389
+      ],
+      "off_mean": 1758.4444,
+      "relative": 0.0011,
+      "cells": 9,
+      "sessions": 1,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": null,
+      "laps": "clean",
+      "primary": false,
+      "verdict": "change"
+    },
+    {
+      "on_minus_off": 5.35,
+      "ci95": [
+        2.7442,
+        8.0511
+      ],
+      "off_mean": 12.5833,
+      "relative": 0.4252,
+      "cells": 9,
+      "sessions": 1,
+      "metric": "abs_m",
+      "unit": "m",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "change"
+    }
+  ],
+  "consistency_sd": [
+    {
+      "on_minus_off": 0.0094,
+      "ci95": [
+        -0.0246,
+        0.0477
+      ],
+      "off_mean": 0.0676,
+      "relative": 0.1387,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.2775,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.8356,
+      "ci95": [
+        -0.4893,
+        2.1693
+      ],
+      "off_mean": 2.3389,
+      "relative": 0.3573,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.0685,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.0144,
+      "ci95": [
+        -1.0557,
+        1.5179
+      ],
+      "off_mean": 2.9034,
+      "relative": 0.005,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.439,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    }
+  ],
+  "lap": [
+    {
+      "on_minus_off": -0.3775,
+      "ci95": [
+        -0.6759,
+        -0.0318
+      ],
+      "off_mean": 92.9759,
+      "relative": -0.0041,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.9815,
+      "metric": "lap_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "better with BrakeCue"
+    },
+    {
+      "on_minus_off": -1.85,
+      "ci95": [
+        -4.5,
+        0.9
+      ],
+      "off_mean": 4.25,
+      "relative": -0.4353,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.8935,
+      "metric": "lockup_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "off_mean": 0.0,
+      "relative": null,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "incidents",
+      "unit": "x",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "off_mean": 0.0,
+      "relative": null,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "off_track_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 1.239,
+      "ci95": [
+        0.5569,
+        1.969
+      ],
+      "off_mean": 3.345,
+      "relative": 0.3704,
+      "cells": 1,
+      "sessions": 1,
+      "metric": "abs_s",
+      "unit": "s",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "change"
+    }
+  ],
+  "method": {
+    "warmup_laps": 2,
+    "traffic_laps_dropped": true,
+    "bootstrap_reps": 2000,
+    "primary": [
+      "corner_time_s",
+      "front_lock_m"
+    ],
+    "effect": "on minus off, per session-corner cell, cells weighted equally"
+  }
+}

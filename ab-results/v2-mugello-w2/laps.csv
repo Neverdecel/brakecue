@@ -1,0 +1,14 @@
+session,car,track,lap,on,clean,lap_time_s,incidents,lockup_m,abs_s,off_track_m,traffic
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,3,True,True,108.82620239257812,0,3.0,5.38,0,True
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,4,True,False,108.87439727783203,1,1.0,3.75,7.0,False
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,5,True,True,108.17669677734375,0,0,3.85,0,True
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,6,False,True,108.34989929199219,0,5.0,5.4,0,False
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,7,False,True,107.21489715576172,0,2.0,4.15,0,False
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,8,False,False,108.99359893798828,1,0,5.63,15.0,False
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,9,False,False,108.27700768850218,5,0,3.92,0,True
+bmwm4gt3_mugello gp 2026-10-22 14-59-54,BMW M4 GT3 EVO,Autodromo del Mugello - Grand Prix,10,True,True,108.47250366210938,0,0,3.9,0,False
+lamborghinievogt3_mugello gp 2026-10-22 13-58-38,Lamborghini Huracan GT3 EVO,Autodromo del Mugello - Grand Prix,3,True,True,108.15730285644531,0,0,2.47,0,False
+lamborghinievogt3_mugello gp 2026-10-22 13-58-38,Lamborghini Huracan GT3 EVO,Autodromo del Mugello - Grand Prix,4,True,False,108.44419860839844,1,0,4.73,0,False
+lamborghinievogt3_mugello gp 2026-10-22 13-58-38,Lamborghini Huracan GT3 EVO,Autodromo del Mugello - Grand Prix,5,True,True,107.98210144042969,0,0,5.78,0,False
+lamborghinievogt3_mugello gp 2026-10-22 13-58-38,Lamborghini Huracan GT3 EVO,Autodromo del Mugello - Grand Prix,6,False,True,107.78610229492188,0,0,6.9,0,False
+lamborghinievogt3_mugello gp 2026-10-22 13-58-38,Lamborghini Huracan GT3 EVO,Autodromo del Mugello - Grand Prix,7,False,True,107.56649780273438,0,0,6.3,0,False

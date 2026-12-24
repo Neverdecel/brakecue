@@ -1,0 +1,283 @@
+{
+  "sessions": [
+    {
+      "session": "bmwm4gt3_mugello gp 2026-10-22 14-59-54",
+      "car": "BMW M4 GT3 EVO",
+      "track": "Autodromo del Mugello - Grand Prix"
+    },
+    {
+      "session": "lamborghinievogt3_mugello gp 2026-10-22 13-58-38",
+      "car": "Lamborghini Huracan GT3 EVO",
+      "track": "Autodromo del Mugello - Grand Prix"
+    }
+  ],
+  "laps": {
+    "on": 9,
+    "off": 7,
+    "clean_on": 6,
+    "clean_off": 5
+  },
+  "braking_corners": 25,
+  "corner": [
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": true,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": 0.0253,
+      "ci95": [
+        -0.088,
+        0.14
+      ],
+      "off_mean": 0.07,
+      "relative": 0.3619,
+      "cells": 25,
+      "sessions": 2,
+      "p_on_better": 0.3335,
+      "metric": "front_lock_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": true,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "brake_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "mean_decel_g",
+      "unit": "g",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "decel_use",
+      "unit": "share",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": null,
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": -2.2707,
+      "ci95": [
+        -6.9149,
+        3.1107
+      ],
+      "off_mean": 16.21,
+      "relative": -0.1401,
+      "cells": 25,
+      "sessions": 2,
+      "metric": "abs_m",
+      "unit": "m",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear change"
+    }
+  ],
+  "consistency_sd": [
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    }
+  ],
+  "lap": [
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "lap_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": 0.275,
+      "ci95": [
+        -1.1,
+        1.65
+      ],
+      "off_mean": 0.875,
+      "relative": 0.3143,
+      "cells": 2,
+      "sessions": 2,
+      "p_on_better": 0.35,
+      "metric": "lockup_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.4,
+      "ci95": [
+        -1.65,
+        0.475
+      ],
+      "off_mean": 0.75,
+      "relative": -0.5333,
+      "cells": 2,
+      "sessions": 2,
+      "p_on_better": 0.733,
+      "metric": "incidents",
+      "unit": "x",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -1.175,
+      "ci95": [
+        -4.925,
+        1.4
+      ],
+      "off_mean": 1.875,
+      "relative": -0.6267,
+      "cells": 2,
+      "sessions": 2,
+      "p_on_better": 0.653,
+      "metric": "off_track_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.7053,
+      "ci95": [
+        -2.0659,
+        0.8611
+      ],
+      "off_mean": 4.8925,
+      "relative": -0.1441,
+      "cells": 2,
+      "sessions": 2,
+      "metric": "abs_s",
+      "unit": "s",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear change"
+    }
+  ],
+  "method": {
+    "warmup_laps": 0,
+    "traffic_laps_dropped": false,
+    "bootstrap_reps": 2000,
+    "primary": [
+      "corner_time_s",
+      "front_lock_m"
+    ],
+    "effect": "on minus off, per session-corner cell, cells weighted equally"
+  }
+}

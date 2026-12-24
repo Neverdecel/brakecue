@@ -1,0 +1,650 @@
+{
+  "porsche992rgt3_zandvoort 2023 gp 2026-10-22 12-45-23": {
+    "events": {
+      "on": 55,
+      "off": 46
+    },
+    "metrics": {
+      "hesitation_s": {
+        "plain": 0.0316,
+        "plain_ci95": [
+          -0.0231,
+          0.0921
+        ],
+        "detrended": 0.0357,
+        "detrended_ci95": [
+          -0.0396,
+          0.1121
+        ],
+        "off_mean": 0.023,
+        "on_mean": 0.0545,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.0894
+          ],
+          [
+            4,
+            false,
+            0.0097
+          ],
+          [
+            5,
+            false,
+            0.005
+          ],
+          [
+            6,
+            true,
+            0.0
+          ],
+          [
+            7,
+            true,
+            0.1542
+          ],
+          [
+            8,
+            false,
+            0.0756
+          ],
+          [
+            9,
+            false,
+            0.0015
+          ],
+          [
+            10,
+            true,
+            0.0
+          ],
+          [
+            11,
+            true,
+            0.0292
+          ]
+        ],
+        "unit": "s",
+        "better": "lower",
+        "meaning": "throttle off to brake on: how decisively the brake is chosen"
+      },
+      "attack_s": {
+        "plain": -0.0544,
+        "plain_ci95": [
+          -0.1154,
+          -0.0004
+        ],
+        "detrended": -0.0543,
+        "detrended_ci95": [
+          -0.131,
+          0.0099
+        ],
+        "off_mean": 0.3176,
+        "on_mean": 0.2632,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.2409
+          ],
+          [
+            4,
+            false,
+            0.3125
+          ],
+          [
+            5,
+            false,
+            0.4017
+          ],
+          [
+            6,
+            true,
+            0.2333
+          ],
+          [
+            7,
+            true,
+            0.2764
+          ],
+          [
+            8,
+            false,
+            0.2487
+          ],
+          [
+            9,
+            false,
+            0.3076
+          ],
+          [
+            10,
+            true,
+            0.3017
+          ],
+          [
+            11,
+            true,
+            0.2639
+          ]
+        ],
+        "unit": "s",
+        "better": "lower",
+        "meaning": "brake on to 90 % of peak pedal: how quickly pressure is committed"
+      },
+      "peak_pedal": {
+        "plain": -0.0181,
+        "plain_ci95": [
+          -0.0601,
+          0.0252
+        ],
+        "detrended": -0.0184,
+        "detrended_ci95": [
+          -0.0604,
+          0.0486
+        ],
+        "off_mean": 0.3844,
+        "on_mean": 0.3663,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.3266
+          ],
+          [
+            4,
+            false,
+            0.3763
+          ],
+          [
+            5,
+            false,
+            0.409
+          ],
+          [
+            6,
+            true,
+            0.4197
+          ],
+          [
+            7,
+            true,
+            0.36
+          ],
+          [
+            8,
+            false,
+            0.3465
+          ],
+          [
+            9,
+            false,
+            0.4056
+          ],
+          [
+            10,
+            true,
+            0.4038
+          ],
+          [
+            11,
+            true,
+            0.3212
+          ]
+        ],
+        "unit": "share",
+        "better": null,
+        "meaning": "highest pedal in the event"
+      },
+      "hunting_hz": {
+        "plain": 0.0886,
+        "plain_ci95": [
+          -0.1933,
+          0.34
+        ],
+        "detrended": 0.109,
+        "detrended_ci95": [
+          -0.1332,
+          0.401
+        ],
+        "off_mean": 1.2465,
+        "on_mean": 1.335,
+        "per_lap": [
+          [
+            3,
+            true,
+            1.325
+          ],
+          [
+            4,
+            false,
+            1.2517
+          ],
+          [
+            5,
+            false,
+            1.3532
+          ],
+          [
+            6,
+            true,
+            1.5245
+          ],
+          [
+            7,
+            true,
+            1.2919
+          ],
+          [
+            8,
+            false,
+            1.0626
+          ],
+          [
+            9,
+            false,
+            1.3184
+          ],
+          [
+            10,
+            true,
+            1.6954
+          ],
+          [
+            11,
+            true,
+            0.8385
+          ]
+        ],
+        "unit": "1/s",
+        "better": "lower",
+        "meaning": "pedal direction changes per second while holding: searching for the limit"
+      },
+      "decel_hold": {
+        "plain": -0.0083,
+        "plain_ci95": [
+          -0.0217,
+          0.0051
+        ],
+        "detrended": -0.0085,
+        "detrended_ci95": [
+          -0.027,
+          0.005
+        ],
+        "off_mean": 0.8983,
+        "on_mean": 0.89,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.9028
+          ],
+          [
+            4,
+            false,
+            0.9092
+          ],
+          [
+            5,
+            false,
+            0.8851
+          ],
+          [
+            6,
+            true,
+            0.8729
+          ],
+          [
+            7,
+            true,
+            0.8792
+          ],
+          [
+            8,
+            false,
+            0.9033
+          ],
+          [
+            9,
+            false,
+            0.8959
+          ],
+          [
+            10,
+            true,
+            0.8989
+          ],
+          [
+            11,
+            true,
+            0.8963
+          ]
+        ],
+        "unit": "share",
+        "better": "higher",
+        "meaning": "mean / peak decel while holding: how steadily the limit is held"
+      },
+      "abs_dwell_s": {
+        "plain": 0.1235,
+        "plain_ci95": [
+          0.0427,
+          0.1991
+        ],
+        "detrended": 0.1119,
+        "detrended_ci95": [
+          0.0348,
+          0.1878
+        ],
+        "off_mean": 0.2888,
+        "on_mean": 0.4123,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.3106
+          ],
+          [
+            4,
+            false,
+            0.2028
+          ],
+          [
+            5,
+            false,
+            0.3633
+          ],
+          [
+            6,
+            true,
+            0.4633
+          ],
+          [
+            7,
+            true,
+            0.4
+          ],
+          [
+            8,
+            false,
+            0.259
+          ],
+          [
+            9,
+            false,
+            0.3303
+          ],
+          [
+            10,
+            true,
+            0.435
+          ],
+          [
+            11,
+            true,
+            0.4528
+          ]
+        ],
+        "unit": "s",
+        "better": "lower",
+        "meaning": "time in ABS per event: time spent past the limit"
+      },
+      "abs_reaction_s": {
+        "plain": -0.052,
+        "plain_ci95": [
+          -0.1155,
+          0.0027
+        ],
+        "detrended": -0.0572,
+        "detrended_ci95": [
+          -0.1374,
+          -0.0042
+        ],
+        "off_mean": 0.2154,
+        "on_mean": 0.1634,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.1778
+          ],
+          [
+            4,
+            false,
+            0.1531
+          ],
+          [
+            5,
+            false,
+            0.2143
+          ],
+          [
+            6,
+            true,
+            0.126
+          ],
+          [
+            7,
+            true,
+            0.1575
+          ],
+          [
+            8,
+            false,
+            0.305
+          ],
+          [
+            9,
+            false,
+            0.1893
+          ],
+          [
+            10,
+            true,
+            0.15
+          ],
+          [
+            11,
+            true,
+            0.2056
+          ]
+        ],
+        "unit": "s",
+        "better": "lower",
+        "meaning": "ABS onset to easing the pedal 3 %: response to going over"
+      },
+      "release_s": {
+        "plain": 0.1101,
+        "plain_ci95": [
+          -0.0561,
+          0.2809
+        ],
+        "detrended": 0.1271,
+        "detrended_ci95": [
+          -0.036,
+          0.335
+        ],
+        "off_mean": 0.6669,
+        "on_mean": 0.777,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.8152
+          ],
+          [
+            4,
+            false,
+            0.6625
+          ],
+          [
+            5,
+            false,
+            0.8033
+          ],
+          [
+            6,
+            true,
+            0.9217
+          ],
+          [
+            7,
+            true,
+            0.6833
+          ],
+          [
+            8,
+            false,
+            0.4577
+          ],
+          [
+            9,
+            false,
+            0.7439
+          ],
+          [
+            10,
+            true,
+            0.905
+          ],
+          [
+            11,
+            true,
+            0.5597
+          ]
+        ],
+        "unit": "s",
+        "better": null,
+        "meaning": "70 % of peak to off: length of the trail-brake release"
+      },
+      "release_jerk_hz": {
+        "plain": -0.1607,
+        "plain_ci95": [
+          -0.2954,
+          -0.0064
+        ],
+        "detrended": -0.1645,
+        "detrended_ci95": [
+          -0.3088,
+          0.0034
+        ],
+        "off_mean": 0.227,
+        "on_mean": 0.0662,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.1818
+          ],
+          [
+            4,
+            false,
+            0.2904
+          ],
+          [
+            5,
+            false,
+            0.0
+          ],
+          [
+            6,
+            true,
+            0.0
+          ],
+          [
+            7,
+            true,
+            0.0
+          ],
+          [
+            8,
+            false,
+            0.3105
+          ],
+          [
+            9,
+            false,
+            0.307
+          ],
+          [
+            10,
+            true,
+            0.0
+          ],
+          [
+            11,
+            true,
+            0.1493
+          ]
+        ],
+        "unit": "1/s",
+        "better": "lower",
+        "meaning": "pedal direction changes per second while releasing: smoothness"
+      },
+      "steer_corr_hz": {
+        "plain": 0.021,
+        "plain_ci95": [
+          -0.2196,
+          0.2358
+        ],
+        "detrended": 0.0641,
+        "detrended_ci95": [
+          -0.1125,
+          0.215
+        ],
+        "off_mean": 0.5097,
+        "on_mean": 0.5307,
+        "per_lap": [
+          [
+            3,
+            true,
+            0.644
+          ],
+          [
+            4,
+            false,
+            0.8382
+          ],
+          [
+            5,
+            false,
+            0.4812
+          ],
+          [
+            6,
+            true,
+            0.6495
+          ],
+          [
+            7,
+            true,
+            0.4924
+          ],
+          [
+            8,
+            false,
+            0.4864
+          ],
+          [
+            9,
+            false,
+            0.2328
+          ],
+          [
+            10,
+            true,
+            0.4615
+          ],
+          [
+            11,
+            true,
+            0.4059
+          ]
+        ],
+        "unit": "1/s",
+        "better": "lower",
+        "meaning": "steering corrections per second under braking: workload / instability"
+      }
+    }
+  }
+}

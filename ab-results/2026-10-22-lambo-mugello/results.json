@@ -1,0 +1,278 @@
+{
+  "sessions": [
+    {
+      "session": "lamborghinievogt3_mugello gp 2026-10-22 13-58-38",
+      "car": "Lamborghini Huracan GT3 EVO",
+      "track": "Autodromo del Mugello - Grand Prix"
+    }
+  ],
+  "laps": {
+    "on": 4,
+    "off": 3,
+    "clean_on": 2,
+    "clean_off": 3
+  },
+  "braking_corners": 13,
+  "corner": [
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": true,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": 0.0449,
+      "ci95": [
+        0.0,
+        0.125
+      ],
+      "off_mean": 0.0,
+      "relative": null,
+      "cells": 13,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "front_lock_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": true,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "brake_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "mean_decel_g",
+      "unit": "g",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "decel_use",
+      "unit": "share",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": null,
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": -3.1859,
+      "ci95": [
+        -11.7553,
+        6.7917
+      ],
+      "off_mean": 16.6538,
+      "relative": -0.1913,
+      "cells": 13,
+      "sessions": 1,
+      "metric": "abs_m",
+      "unit": "m",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear change"
+    }
+  ],
+  "consistency_sd": [
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    }
+  ],
+  "lap": [
+    {
+      "on_minus_off": null,
+      "ci95": [
+        null,
+        null
+      ],
+      "sessions": 0,
+      "metric": "lap_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "not enough data (needs 3+ laps per condition in a session)"
+    },
+    {
+      "on_minus_off": 0.5,
+      "ci95": [
+        0.0,
+        1.5
+      ],
+      "off_mean": 0.0,
+      "relative": null,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "lockup_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.5,
+      "ci95": [
+        0.0,
+        1.0
+      ],
+      "off_mean": 0.0,
+      "relative": null,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "incidents",
+      "unit": "x",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "off_mean": 0.0,
+      "relative": null,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "off_track_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.7975,
+      "ci95": [
+        -3.3154,
+        2.1682
+      ],
+      "off_mean": 5.01,
+      "relative": -0.1592,
+      "cells": 1,
+      "sessions": 1,
+      "metric": "abs_s",
+      "unit": "s",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear change"
+    }
+  ],
+  "method": {
+    "warmup_laps": 0,
+    "traffic_laps_dropped": false,
+    "bootstrap_reps": 2000,
+    "primary": [
+      "corner_time_s",
+      "front_lock_m"
+    ],
+    "effect": "on minus off, per session-corner cell, cells weighted equally"
+  }
+}

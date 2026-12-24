@@ -1,0 +1,327 @@
+{
+  "sessions": [
+    {
+      "session": "bmwm4gt3_mugello gp 2026-10-22 14-59-54",
+      "car": "BMW M4 GT3 EVO",
+      "track": "Autodromo del Mugello - Grand Prix"
+    },
+    {
+      "session": "lamborghinievogt3_mugello gp 2026-10-22 13-58-38",
+      "car": "Lamborghini Huracan GT3 EVO",
+      "track": "Autodromo del Mugello - Grand Prix"
+    },
+    {
+      "session": "porsche992rgt3_zandvoort 2023 gp 2026-10-22 12-45-23",
+      "car": "Porsche 911 GT3 R (992)",
+      "track": "Circuit Zandvoort - Grand Prix"
+    }
+  ],
+  "laps": {
+    "on": 15,
+    "off": 12,
+    "clean_on": 12,
+    "clean_off": 10
+  },
+  "braking_corners": 34,
+  "corner": [
+    {
+      "on_minus_off": -0.0478,
+      "ci95": [
+        -0.124,
+        0.0314
+      ],
+      "off_mean": 10.3591,
+      "relative": -0.0046,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.91,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": true,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.0127,
+      "ci95": [
+        -0.13,
+        0.101
+      ],
+      "off_mean": 0.1515,
+      "relative": -0.0841,
+      "cells": 34,
+      "sessions": 3,
+      "p_on_better": 0.57,
+      "metric": "front_lock_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": true,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 0.0244,
+      "ci95": [
+        -1.8596,
+        1.8279
+      ],
+      "off_mean": 114.0756,
+      "relative": 0.0002,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.485,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.0342,
+      "ci95": [
+        -0.1573,
+        0.094
+      ],
+      "off_mean": 2.5457,
+      "relative": -0.0134,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.67,
+      "metric": "brake_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.0436,
+      "ci95": [
+        -0.0759,
+        -0.0125
+      ],
+      "off_mean": 0.8956,
+      "relative": -0.0487,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "mean_decel_g",
+      "unit": "g",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "worse with BrakeCue"
+    },
+    {
+      "on_minus_off": -0.1041,
+      "ci95": [
+        -0.1436,
+        -0.0653
+      ],
+      "off_mean": 0.1476,
+      "relative": -0.7052,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.0,
+      "metric": "decel_use",
+      "unit": "share",
+      "better": "higher",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "worse with BrakeCue"
+    },
+    {
+      "on_minus_off": 1.7593,
+      "ci95": [
+        0.6795,
+        2.9824
+      ],
+      "off_mean": 1758.2222,
+      "relative": 0.001,
+      "cells": 9,
+      "sessions": 1,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": null,
+      "laps": "clean",
+      "primary": false,
+      "verdict": "change"
+    },
+    {
+      "on_minus_off": -0.2765,
+      "ci95": [
+        -3.4572,
+        3.1401
+      ],
+      "off_mean": 15.0897,
+      "relative": -0.0183,
+      "cells": 34,
+      "sessions": 3,
+      "metric": "abs_m",
+      "unit": "m",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear change"
+    }
+  ],
+  "consistency_sd": [
+    {
+      "on_minus_off": 0.0018,
+      "ci95": [
+        -0.0431,
+        0.054
+      ],
+      "off_mean": 0.0936,
+      "relative": 0.0195,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.425,
+      "metric": "corner_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": 1.053,
+      "ci95": [
+        0.0024,
+        2.1811
+      ],
+      "off_mean": 2.1118,
+      "relative": 0.4986,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.025,
+      "metric": "brake_point_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "worse with BrakeCue"
+    },
+    {
+      "on_minus_off": 0.2003,
+      "ci95": [
+        -0.8839,
+        1.3334
+      ],
+      "off_mean": 3.1542,
+      "relative": 0.0635,
+      "cells": 9,
+      "sessions": 1,
+      "p_on_better": 0.31,
+      "metric": "min_speed_kmh",
+      "unit": "km/h",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    }
+  ],
+  "lap": [
+    {
+      "on_minus_off": -0.4296,
+      "ci95": [
+        -1.116,
+        0.2838
+      ],
+      "off_mean": 93.2437,
+      "relative": -0.0046,
+      "cells": 1,
+      "sessions": 1,
+      "p_on_better": 0.91,
+      "metric": "lap_time_s",
+      "unit": "s",
+      "better": "lower",
+      "laps": "clean",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.1722,
+      "ci95": [
+        -1.5335,
+        1.0946
+      ],
+      "off_mean": 1.7167,
+      "relative": -0.1003,
+      "cells": 3,
+      "sessions": 3,
+      "p_on_better": 0.575,
+      "metric": "lockup_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.2667,
+      "ci95": [
+        -1.0183,
+        0.3004
+      ],
+      "off_mean": 0.5,
+      "relative": -0.5333,
+      "cells": 3,
+      "sessions": 3,
+      "p_on_better": 0.68,
+      "metric": "incidents",
+      "unit": "x",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.7833,
+      "ci95": [
+        -3.2833,
+        0.9333
+      ],
+      "off_mean": 1.25,
+      "relative": -0.6267,
+      "cells": 3,
+      "sessions": 3,
+      "p_on_better": 0.67,
+      "metric": "off_track_m",
+      "unit": "m",
+      "better": "lower",
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear difference"
+    },
+    {
+      "on_minus_off": -0.0719,
+      "ci95": [
+        -0.8794,
+        0.7984
+      ],
+      "off_mean": 4.3323,
+      "relative": -0.0166,
+      "cells": 3,
+      "sessions": 3,
+      "metric": "abs_s",
+      "unit": "s",
+      "better": null,
+      "laps": "all",
+      "primary": false,
+      "verdict": "no clear change"
+    }
+  ],
+  "method": {
+    "warmup_laps": 0,
+    "traffic_laps_dropped": false,
+    "bootstrap_reps": 200,
+    "primary": [
+      "corner_time_s",
+      "front_lock_m"
+    ],
+    "effect": "on minus off, per session-corner cell, cells weighted equally"
+  }
+}
