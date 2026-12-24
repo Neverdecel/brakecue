@@ -31,6 +31,9 @@ namespace BrakeCue.Setup
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BrakeCue";
         private const int BackupsKept = 5;
 
+        /// <summary>Our own installed copy, to be deleted when this process exits; null when there is nothing to delete.</summary>
+        private static string _deleteOnExit;
+
         private readonly Action<string> _log;
 
         public Installer(string simHubDir, Action<string> log)
@@ -83,6 +86,7 @@ namespace BrakeCue.Setup
         public void Install(bool configureDevices, bool? telemetryConsent)
         {
             Directory.CreateDirectory(DataDir);
+            _deleteOnExit = null; // installing again after an uninstall in the same window
             CopyPlugin();
             CopySelf();
             if (telemetryConsent.HasValue)
@@ -92,9 +96,10 @@ namespace BrakeCue.Setup
                 t.Save(DataDir);
                 Log("Telemetry: " + (telemetryConsent.Value ? "on, thank you" : "off"));
             }
-            if (configureDevices) ConfigureDevices();
+            bool pedalsOk = !configureDevices || ConfigureDevices();
             Register();
-            Log("BrakeCue " + Version + " installed.");
+            Log("BrakeCue " + Version + " installed."
+                + (pedalsOk ? "" : " The pedals are NOT set up yet (see above); run Repair pedal setup once that is solved."));
         }
 
         /// <summary>Sets up every supported device again. Returns false if one could not be set up.</summary>
@@ -128,15 +133,19 @@ namespace BrakeCue.Setup
         public void Uninstall(bool removeLearnedData)
         {
             var journal = LoadJournal();
-            foreach (var d in DeviceInstance.List(SimHubDir).Where(x => x.Type != null))
+            bool restored = true;
+            foreach (var d in DeviceInstance.List(SimHubDir).Where(x => x.Type != null && File.Exists(x.SettingsPath)))
             {
-                EditDevice(d, doc =>
+                restored &= EditDevice(d, doc =>
                 {
                     var log = new List<string>();
                     DeviceSetup.Remove(doc, d.InstanceId, journal.Entries, d.Type, log);
                     log.ForEach(l => Log("  " + l));
                 });
             }
+            // The journal is the only record of what was taken off the brake: keep everything, so that
+            // uninstalling again can still give it back.
+            if (!restored) throw new InvalidOperationException("The pedal setup could not be restored, so BrakeCue was not removed. Try uninstalling again.");
             TryDelete(PluginPath);
             TryDelete(Path.Combine(SimHubDir, "BrakeCue.pdb"));
             TryDelete(JournalPath);
@@ -148,7 +157,7 @@ namespace BrakeCue.Setup
                 TryDelete(Path.Combine(DataDir, TelemetryConfig.FileName));
             }
             Unregister();
-            ScheduleSelfDelete();
+            _deleteOnExit = InstalledSetupPath;
             Log("BrakeCue removed.");
         }
 
@@ -242,11 +251,14 @@ namespace BrakeCue.Setup
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch (Exception) { }
         }
 
-        /// <summary>A running exe cannot delete itself; a short-lived cmd does it once we have exited.</summary>
-        private void ScheduleSelfDelete()
+        /// <summary>
+        /// Call as the process exits. A running exe cannot delete itself, and an uninstall started from
+        /// Windows' Apps list runs from the installed copy, so a short-lived cmd deletes it afterwards.
+        /// </summary>
+        public static void DeleteSelfOnExit()
         {
-            if (!File.Exists(InstalledSetupPath)) return;
-            Process.Start(new ProcessStartInfo("cmd.exe", "/c timeout /t 3 /nobreak >nul & del /f /q \"" + InstalledSetupPath + "\"")
+            if (_deleteOnExit == null || !File.Exists(_deleteOnExit)) return;
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c timeout /t 3 /nobreak >nul & del /f /q \"" + _deleteOnExit + "\"")
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
