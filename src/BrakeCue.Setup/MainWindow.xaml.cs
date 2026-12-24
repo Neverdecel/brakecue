@@ -155,12 +155,14 @@ namespace BrakeCue.Setup
 
             if (ok && (_options.Restart || wasRunning) && !_options.Uninstall)
             {
-                AppendLog("Starting SimHub. If it asks whether to enable the BrakeCue plugin, answer yes.");
+                AppendLog(_installer.InstalledPluginVersion() == null ? "Starting SimHub."
+                    : "Starting SimHub. If it asks whether to enable the BrakeCue plugin, answer yes.");
                 SimHub.Start(_installer.SimHubDir);
                 if (_options.Repair) { await Task.Delay(1500); Close(); }
             }
-            else if (ok)
+            else if (!SimHub.IsRunning)
             {
+                // Also after a failure: we may have closed SimHub, or the settings page did for a repair.
                 StartButton.Visibility = Visibility.Visible;
             }
         }

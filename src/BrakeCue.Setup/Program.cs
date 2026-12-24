@@ -39,7 +39,9 @@ namespace BrakeCue.Setup
                 Restart = Has(args, "/restart"),
             };
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            return app.Run(new MainWindow(options));
+            int exitCode = app.Run(new MainWindow(options));
+            Installer.DeleteSelfOnExit();
+            return exitCode;
         }
 
         private static Assembly ResolveFromSimHub(object sender, ResolveEventArgs e)
