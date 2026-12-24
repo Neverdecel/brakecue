@@ -76,7 +76,7 @@ namespace BrakeCue.Setup
 
             InstallButton.Content = installed == null ? "Install" : installed == Installer.Version ? "Reinstall" : "Update to " + Installer.Version;
             RepairButton.IsEnabled = installed != null && hasDevice;
-            UninstallButton.IsEnabled = installed != null;
+            UninstallButton.IsEnabled = installed != null || _installer.HasJournal;
             UpdateInstallEnabled();
         }
 
@@ -140,6 +140,7 @@ namespace BrakeCue.Setup
                 var installer = _installer;
                 await Task.Run(() => step(installer));
                 ok = true;
+                if (installer.Notice != null) MessageBox.Show(this, installer.Notice, "BrakeCue setup", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
