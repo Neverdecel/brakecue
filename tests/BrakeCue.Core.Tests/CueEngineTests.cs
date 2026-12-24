@@ -69,6 +69,28 @@ namespace BrakeCue.Core.Tests
         }
 
         [Fact]
+        public void PausingWhileTheCuePlaysSilencesThePedal()
+        {
+            // The plugin stops feeding the engine while the game is paused, so whatever is left in
+            // the outputs is what the pedal keeps playing until the driver is back on track.
+            var car = new SimCar { HasAbs = true };
+            var e = NewEngine();
+            foreach (var x in car.Zone(200, 1.3))
+            {
+                e.Update(x);
+                if (e.State.HapticLevel > 0) break;
+            }
+            Assert.True(e.State.HapticLevel > 0);
+
+            e.Interrupt();
+
+            Assert.Equal(0, e.State.HapticLevel);
+            Assert.Equal(CueSignal.None, e.State.Signal);
+            Assert.False(e.State.OverLimit);
+            Assert.False(e.State.InZone);
+        }
+
+        [Fact]
         public void HapticSwitchesBetweenBuzzAndThump()
         {
             // AbsThumpAfterSec = 0 and no ease-off cue: every over-limit tick thumps, also while

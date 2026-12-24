@@ -90,13 +90,18 @@ namespace BrakeCue.Core
             State.ZonesLearned = profile?.ZonesLearned ?? 0;
         }
 
-        /// <summary>Call when telemetry stops (game paused / exited) so no zone spans the gap.</summary>
+        /// <summary>
+        /// Call when telemetry stops (game paused / exited) so no zone spans the gap. Silences the
+        /// outputs too: no more updates come until driving resumes, and a buzz or thump left on would
+        /// keep the pedal vibrating through the whole pause.
+        /// </summary>
         public void Interrupt()
         {
             // A stop the driver had already come off is complete; only one cut short is unusable.
             if (_zone != null && !Released) _zone.Reject("telemetry interrupted");
             EndZone();
             _coach.Interrupt();
+            ResetOutputs();
             _lastTime = double.NaN;
         }
 
