@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>BrakeCue social preview</title>
+<style>
+body{margin:0;width:1280px;height:640px;overflow:hidden;background:#14171c;color:#fff;font-family:"Noto Sans","Segoe UI",sans-serif;text-align:center}
+h1{font-size:176px;line-height:1;margin:0;padding-top:76px;letter-spacing:-4px}
+p{font-size:52px;line-height:1.2;margin:24px 0 0;color:#dde3ea;white-space:nowrap}
+svg{position:absolute;left:0;top:380px}
+</style>
+<h1>BrakeCue</h1><p>Feel the grip limit through your brake pedal</p>
+<svg id="s" width="1280" height="200"></svg>
+<script>/*WAVE*/</script>
+<script>
+// The vibration of the same stop as signals.html, up to the end of the double pulses.
+const T = (/*DATA*/null).stop.ticks, R = runs(T), a = R[0][1], b = R[R.length - 1][2];
+wavePaths.width = 2;
+document.getElementById('s').innerHTML = wavePaths(T, t => 80 + (t - a) / (b - a) * 1120, 100, 74);
+</script>

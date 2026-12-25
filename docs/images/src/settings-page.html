@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><title>BrakeCue settings page (render)</title>
+<style>
+/* Layout follows src/BrakeCue.Plugin/SettingsControl.xaml; colours only approximate a dark WPF theme. */
+*{box-sizing:border-box}
+body{margin:0;width:800px;background:#232426;color:#f0f0f0;font:14px/1.36 "Segoe UI","Noto Sans",sans-serif}
+.title{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;background:#191a1c;font-size:18px;font-weight:600}
+.title svg{width:24px;height:24px}
+main{padding:12px 12px 0}
+fieldset{all:unset;display:block;margin:0 0 12px;border:1px solid #47494d}
+legend{all:unset;display:block;background:#36383c;padding:4px 9px;font-weight:600}
+.in{padding:9px}
+b{font-weight:600}
+.hint{opacity:.7;margin:2px 0 6px}
+.row{display:flex}
+button{font:inherit;color:inherit;background:#3c3e43;border:1px solid #686b71;padding:3px 11px;margin:0 8px 0 0}
+.num{display:grid;grid-template-columns:200px 90px 1fr;align-items:center;margin:2px 0}
+.num i{font-style:normal;opacity:.7}
+input[type=text]{font:inherit;color:inherit;background:#18191b;border:1px solid #686b71;width:80px;padding:2px 5px}
+.check{display:flex;align-items:center;gap:7px;margin-top:8px}
+.check span{width:17px;height:17px;border:1px solid #8a8d93;background:#18191b;display:grid;place-items:center}
+.live{display:grid;grid-template-columns:110px 1fr 60px;grid-auto-rows:26px;align-items:center;margin-top:4px}
+.live u{text-decoration:none;margin-left:8px}
+.bar{height:16px;background:#18191b;border:1px solid #55585d}
+.bar div{height:100%;background:#4c9be8}
+.lamp{width:60px;height:16px;border-radius:3px;background:rgba(128,128,128,.25)}
+footer{background:#14171c;color:#a7b0bd;padding:8px 14px 10px}
+</style>
+<!-- Icon: src/BrakeCue.Plugin/PluginIcon.cs -->
+<div class="title"><svg viewBox="0 0 26 24"><path fill="#fff" d="M7,4 L15,4 L17,18 L5,18 Z M9,18h4v3h-4z"/><path fill="none" stroke="#fff" stroke-width="1.6" d="M19,8 Q21.5,11 19,14 M21,6 Q25,11 21,16"/></svg><span data-t>BrakeCue</span></div>
+<main>
+<fieldset><legend data-t>Status</legend><div class="in">
+  <b data-t>Ready: the cue is set up on your brake pedal.</b>
+  <div class="hint" id="details"></div>
+  <!-- "Repair and restart SimHub" is collapsed while the setup is fine; its neighbour keeps its 8 px margin. -->
+  <div class="row" style="margin:4px 0 0 8px"><button data-t>Check again</button></div>
+</div></fieldset>
+<!-- "Help improve BrakeCue" is collapsed: this version has no telemetry server. -->
+<fieldset><legend data-t>Feel</legend><div class="in">
+  <div class="hint" data-t>Pressing: pulses that speed up, then a steady buzz at the limit. Releasing: a double pulse means ease off. Any time: a low thump means past the limit. The test buttons work outside a game too.</div>
+  <div class="row" style="margin-bottom:8px"><button data-t>Test approach</button><button data-t>Test ease off</button><button data-t>Test thump</button><button data-t>Test brake tap</button></div>
+  <div class="num"><span data-t>Buzz strength (0..100)</span><input type="text" data-default="BuzzStrength"><i data-t>Pulses and steady buzz alike; the meaning is in the rhythm.</i></div>
+  <div class="num"><span data-t>Thump strength (0..100)</span><input type="text" data-default="ThumpStrength"><i data-t>Past the limit (ABS / lockup).</i></div>
+  <div class="check"><span id="trail"></span><label data-t>Ease-off cue while releasing (double pulse)</label></div>
+</div></fieldset>
+<fieldset><legend data-t>Live</legend><div class="in">
+  <b id="header"></b>
+  <div class="hint" id="learning"></div>
+  <div class="live">
+    <span data-t>Closeness</span><div class="bar"><div id="cb"></div></div><u id="ct"></u>
+    <span data-t>Cue intensity</span><div class="bar"><div id="ib"></div></div><u id="it"></u>
+    <span data-t>Over limit</span><div class="lamp"></div>
+  </div>
+</div></fieldset>
+</main>
+<footer>Rendered from the plugin's code, not a screenshot. Profile, car and live values are examples.</footer>
+<script>
+const D = /*DATA*/null;
+const $ = id => document.getElementById(id);
+for (const e of document.querySelectorAll('[data-default]')) e.value = D.defaults[e.dataset.default];
+// The check mark is drawn, because fonts differ too much on it.
+const tick = '<svg viewBox="0 0 12 12" width="12" height="12"><path d="M1.5,6.5 L4.5,9.5 L10.5,2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+$('trail').innerHTML = D.defaults.TrailCueEnabled === 'true' ? tick : '';
+// Example values. The formats are those of SetupCheck.Run, RefreshLive and RefreshLearning.
+$('details').innerHTML = tick + ' Simagic haptic pedals, profile "Default": ready';
+$('header').textContent = 'IRacing · example car · decel channel: LongAccel_ST (360 Hz)';
+// Declared, not taken from stop.json: that run teaches the example car every band, far beyond an ordinary session.
+const learned = 4, used = 6;
+$('learning').textContent = `Limit learned in ${learned} of ${used} speed band(s) you have braked in · grip as at the start.`;
+// One tick of the made-up stop, while the pulses are speeding up.
+const [, , , closeness, cue] = D.stop.ticks.find(t => t[0] >= 1.6);
+$('cb').style.width = closeness * 100 + '%'; $('ct').textContent = closeness.toFixed(2);
+$('ib').style.width = cue * 100 + '%'; $('it').textContent = cue.toFixed(2);
+</script>

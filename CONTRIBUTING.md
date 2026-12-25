@@ -9,7 +9,7 @@ The most useful thing you can attach is the recording of that session, a folder 
 ## Working on the code
 
 - `src/BrakeCue.Core` and its tests need only the .NET 8 SDK and run on any OS: `dotnet test tests/BrakeCue.Core.Tests`. CI runs these.
-- The plugin and the installer need Windows with SimHub installed. See [Building](README.md#building). Building the plugin copies it into SimHub unless you pass `-p:DeployToSimHub=false`.
+- The plugin and the installer need Windows with SimHub installed. See [Building](docs/building.md). Building the plugin copies it into SimHub unless you pass `-p:DeployToSimHub=false`.
 - CI cannot build the plugin, because SimHub's assemblies are not redistributable. Say in the pull request that you built it, and in which sim you tried it.
 
 ## Pull requests

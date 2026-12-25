@@ -1,0 +1,23 @@
+name: Question
+description: Help with installing, setting up or understanding BrakeCue
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: The [documentation](https://github.com/Neverdecel/brakecue/blob/main/docs/index.md) covers installing, pedal setup and every setting. If something is broken or a cue felt wrong, use the bug report instead.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried or read so far?
+  - type: input
+    id: setup
+    attributes:
+      label: Sim, pedals or shaker, BrakeCue and SimHub version
+      description: Only if it matters for the question. Issues are public, so leave out anything private.
+      placeholder: iRacing, Simagic P1000, BrakeCue 0.2.0, SimHub 9.x

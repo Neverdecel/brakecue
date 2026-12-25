@@ -1,0 +1,35 @@
+name: Feature request
+description: An idea for the cue, a sim, a pedal or the settings page
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options: [How the cue feels, Support for another sim, Support for other pedals or a shaker, Settings page, Installer, Recordings or replay, Something else]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing or gets in your way?
+      description: Describe the situation on track or in SimHub, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+      description: For a change to the cue, say what you want to feel and when.
+  - type: input
+    id: setup
+    attributes:
+      label: Sim, car and pedals
+      placeholder: RaceRoom, any GT3 car, Simagic P1000
+  - type: checkboxes
+    id: testing
+    attributes:
+      label: Testing
+      description: BrakeCue is developed on one rig, so support for other hardware and sims depends on people who have them.
+      options:
+        - label: I can test this on my own rig

@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>What you feel in one stop</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:1000px;background:#14171c;color:#eef1f5;font:16px/1.35 "Noto Sans","Segoe UI",sans-serif;padding:24px 28px 20px}
+h1{font-size:26px;line-height:1.2;margin:0 0 8px}
+svg{display:block}
+text{font-family:inherit;fill:#b4bcc8;font-size:16px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.card{background:#1e232b;border-top:4px solid var(--c);padding:11px 13px 12px}
+.card h2{font-size:18px;line-height:1.25;margin:0 0 5px;color:var(--c);white-space:nowrap}
+.card p{margin:0 0 7px}
+.card small{display:block;color:#a7b0bd;font-size:15px}
+footer{margin-top:13px;color:#a7b0bd;font-size:15px}
+</style>
+<h1>What you feel in one stop</h1>
+<svg id="s" width="944" height="336"></svg>
+<div class="cards">
+ <div class="card" style="--c:#ffc247"><h2>1 Pulses speed up</h2><p>Getting close to the limit.</p><small id="c1"></small></div>
+ <div class="card" style="--c:#4fd18b"><h2>2 Steady buzz</h2><p>At the limit. Hold it here.</p><small id="c2"></small></div>
+ <div class="card" style="--c:#ff5d55"><h2>3 Low thump</h2><p>Past the limit: locked wheels or lasting ABS.</p><small id="c3"></small></div>
+ <div class="card" style="--c:#5db4ff"><h2>4 Double pulse</h2><p>Too much pedal while releasing. Ease off.</p><small id="c4"></small></div>
+</div>
+<footer>Made-up stop in a car with ABS, played through the plugin's own code at default settings. Not recorded driving. The first squeeze is slower than in a real stop, to show the pulses.</footer>
+<script>/*WAVE*/</script>
+<script>
+const D = /*DATA*/null, T = D.stop.ticks, P = D.pattern;
+const W = 944, L = 6, end = T[T.length - 1][0], x = t => L + t / end * (W - 2 * L);
+const top_ = 44, base = 174, maxPedal = 0.55, y = p => base - p / maxPedal * (base - top_);
+const mid = 258, amp = 32, axis = 306;
+const line = (i, from, to) => T.filter(t => t[0] >= from && t[0] <= to).map((t, k) => `${k ? 'L' : 'M'}${x(t[0]).toFixed(1)},${y(t[i]).toFixed(1)}`).join('');
+const R = runs(T), num = { Approach: 1, AtLimit: 2, OverLimit: 3, EaseOff: 4 };
+let s = '';
+for (const [sig, a, b] of R) s += `<rect x="${x(a)}" y="${top_ - 18}" width="${x(b) - x(a)}" height="${axis - top_ + 18}" fill="${COLORS[sig]}" opacity=".10"/>`;
+s += `<line x1="${L}" x2="${W - L}" y1="${base}" y2="${base}" stroke="#3a424e"/>`;
+s += `<path d="${line(1, 0, end)}L${x(end)},${base}L${x(0)},${base}Z" fill="#fff" opacity=".07"/>`;
+s += `<path d="${line(8, 0, 5.85)}" fill="none" stroke="#ff9d97" stroke-width="2" stroke-dasharray="7 5"/>`;
+s += `<path d="${line(1, 0, end)}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`;
+const at = t => T.find(q => q[0] >= t);
+s += `<text x="${L}" y="18" style="fill:#ff9d97">the limit: more pedal than this sets off ABS</text>`;
+s += `<text x="${x(1.02)}" y="${base - 28}" style="fill:#fff">your brake pedal</text>`;
+s += wavePaths(T, x, mid, amp);
+s += `<text x="${L}" y="${mid + 5}" style="fill:#eef1f5">vibration</text>`;
+for (const [sig, a, b] of R) {
+  const c = (x(a) + x(b)) / 2;
+  s += `<circle cx="${c}" cy="${base + 27}" r="13" fill="${COLORS[sig]}"/><text x="${c}" y="${base + 33}" text-anchor="middle" style="fill:#14171c;font-weight:700">${num[sig]}</text>`;
+}
+s += `<line x1="${L}" x2="${W - L}" y1="${axis}" y2="${axis}" stroke="#3a424e"/>`;
+for (let t = 0; t <= 6; t++) s += `<line x1="${x(t)}" x2="${x(t)}" y1="${axis}" y2="${axis + 6}" stroke="#7b8594"/><text x="${x(t)}" y="${axis + 24}" text-anchor="${t ? 'middle' : 'start'}">${t}${t === 6 ? ' s' : ''}</text>`;
+document.getElementById('s').innerHTML = s;
+const buzz = D.defaults.BuzzFrequencyHz, thump = D.defaults.ThumpFrequencyHz;
+document.getElementById('c1').textContent = `${P.MinPulseRateHz} to ${P.MaxPulseRateHz} pulses a second, ${buzz}\u00a0Hz`;
+document.getElementById('c2').textContent = `${buzz} Hz, no gaps`;
+document.getElementById('c3').textContent = `${thump} Hz. ABS buzzes first, and thumps after ${D.defaults.AbsThumpAfterSec} s`;
+document.getElementById('c4').textContent = `Two ${P.EaseOffPulseSec} s pulses every ${P.EaseOffPeriodSec}\u00a0s, ${buzz}\u00a0Hz`;
+</script>
