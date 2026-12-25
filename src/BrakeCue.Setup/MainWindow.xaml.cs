@@ -1,7 +1,6 @@
 using System;
+using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using BrakeCue.Core;
@@ -10,6 +9,8 @@ namespace BrakeCue.Setup
 {
     public partial class MainWindow : Window
     {
+        private const string GuideUrl = "https://github.com/Neverdecel/brakecue/blob/main/docs/haptic-setup.md";
+
         private readonly SetupOptions _options;
         private Installer _installer;
         private bool _busy;
@@ -21,12 +22,11 @@ namespace BrakeCue.Setup
             TitleText.Text = "BrakeCue " + Installer.Version;
         }
 
-        private async void OnLoaded(object sender, RoutedEventArgs e)
+        private void OnLoaded(object sender, RoutedEventArgs e)
         {
             UseSimHub(Program.SimHubDir);
             if (_installer == null) return;
-            if (_options.Repair) await RunAsync("Repairing the pedal setup", i => { if (!i.ConfigureDevices()) throw new InvalidOperationException("not every device could be set up"); });
-            else if (_options.Uninstall) OnUninstall(this, null);
+            if (_options.Uninstall) OnUninstall(this, null);
         }
 
         private void UseSimHub(string dir)
@@ -36,14 +36,13 @@ namespace BrakeCue.Setup
             Refresh();
         }
 
-        /// <summary>Shows what is installed and what each device needs.</summary>
+        /// <summary>Shows what is installed.</summary>
         private void Refresh()
         {
             if (_installer == null)
             {
                 SimHubText.Text = "SimHub not found. Install SimHub first, or point to its folder.";
-                DevicesText.Text = "";
-                InstallButton.IsEnabled = RepairButton.IsEnabled = UninstallButton.IsEnabled = false;
+                InstallButton.IsEnabled = UninstallButton.IsEnabled = false;
                 return;
             }
 
@@ -53,29 +52,11 @@ namespace BrakeCue.Setup
                 + (version != null && version < SimHub.TestedVersion ? "  ·  older than tested (" + SimHub.TestedVersion + "), please update SimHub" : "")
                 + Environment.NewLine + (installed == null ? "BrakeCue is not installed yet." : "BrakeCue " + installed + " is installed.");
 
-            var devices = _installer.Scan();
-            var text = new StringBuilder();
-            foreach (var d in devices)
-            {
-                if (!d.Supported) { text.AppendLine("–  " + d.Device.DeviceTypeName + ": not set up automatically"); continue; }
-                if (d.Error != null) { text.AppendLine("✗  " + d.Device.DeviceTypeName + ": " + d.Error); continue; }
-                foreach (var p in d.Profiles)
-                    text.AppendLine((p.Ok ? "✓  " : "!  ") + d.Device.Type.Name + ", profile \"" + p.Name + "\": " + p.Describe());
-            }
-            if (devices.Count(d => d.Supported) == 0)
-                text.AppendLine("No Simagic haptic pedals found in SimHub. BrakeCue still installs; set up its effect by hand on your pedal or shaker (see the guide).");
-            DevicesText.Text = text.ToString().TrimEnd();
-
-            bool hasDevice = devices.Any(d => d.Supported);
-            ConfigureBox.IsEnabled = hasDevice;
-            if (!hasDevice) ConfigureBox.IsChecked = false;
-
             // Ask about telemetry once, and only if there is a server to send to; a reinstall keeps the answer.
             var consent = TelemetryConfig.Load(_installer.DataDir).Consent;
             ConsentPanel.Visibility = consent.HasValue || !TelemetryConfig.Available ? Visibility.Collapsed : Visibility.Visible;
 
             InstallButton.Content = installed == null ? "Install" : installed == Installer.Version ? "Reinstall" : "Update to " + Installer.Version;
-            RepairButton.IsEnabled = installed != null && hasDevice;
             UninstallButton.IsEnabled = installed != null;
             UpdateInstallEnabled();
         }
@@ -100,20 +81,24 @@ namespace BrakeCue.Setup
 
         private async void OnInstall(object sender, RoutedEventArgs e)
         {
-            bool configure = ConfigureBox.IsChecked == true;
             bool? consent = ConsentPanel.Visibility == Visibility.Visible ? ConsentYes.IsChecked == true : (bool?)null;
-            await RunAsync("Installing", i => i.Install(configure, consent));
+            if (!await RunAsync("Installing", i => i.Install(consent))) return;
+            AppendLog("Next: when SimHub asks whether to enable the BrakeCue plugin, answer yes. Then add the brake effect, as described above. If you already have it, it is unchanged.");
         }
 
-        private async void OnRepair(object sender, RoutedEventArgs e)
+        private void OnGuide(object sender, RoutedEventArgs e)
         {
-            await RunAsync("Repairing the pedal setup", i => { if (!i.ConfigureDevices()) throw new InvalidOperationException("not every device could be set up"); });
+            try { Process.Start(new ProcessStartInfo(GuideUrl) { UseShellExecute = true }); }
+            catch (Exception) { AppendLog("The guide is at " + GuideUrl); }
         }
 
         private async void OnUninstall(object sender, RoutedEventArgs e)
         {
+            string effects = _installer.HasOldSetup
+                ? "An older BrakeCue set up your pedals. This removes the effect it added and puts back what it took off the brake."
+                : "Your pedal settings are not changed.";
             var answer = MessageBox.Show(this,
-                "Remove BrakeCue and give the brake pedal back to the effects it took it from?\n\nAlso delete learned data, recordings and unsent telemetry?",
+                "Remove BrakeCue?\n\n" + effects + " A BrakeCue effect you added stays in SimHub: you can delete it, and switch back on what you took off the brake.\n\nAlso delete learned data, recordings and unsent telemetry?",
                 "Uninstall BrakeCue", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
             if (answer == MessageBoxResult.Cancel) return;
             await RunAsync("Uninstalling", i => i.Uninstall(answer == MessageBoxResult.Yes));
@@ -125,17 +110,19 @@ namespace BrakeCue.Setup
             Close();
         }
 
-        /// <summary>Closes SimHub (it rewrites device settings on exit), runs the step, and offers SimHub back.</summary>
-        private async Task RunAsync(string title, Action<Installer> step)
+        /// <summary>
+        /// Closes SimHub (it holds the plugin DLL open), runs the step, and offers SimHub back. True when the step was done.
+        /// </summary>
+        private async Task<bool> RunAsync(string title, Action<Installer> step)
         {
-            if (_busy || _installer == null) return;
+            if (_busy || _installer == null) return false;
             _busy = true;
-            InstallButton.IsEnabled = RepairButton.IsEnabled = UninstallButton.IsEnabled = BrowseButton.IsEnabled = false;
+            InstallButton.IsEnabled = UninstallButton.IsEnabled = BrowseButton.IsEnabled = false;
             bool wasRunning = SimHub.IsRunning;
             bool ok = false;
             try
             {
-                if (!await EnsureSimHubClosed()) return;
+                if (!await EnsureSimHubClosed()) return false;
                 AppendLog(title + "…");
                 var installer = _installer;
                 await Task.Run(() => step(installer));
@@ -153,36 +140,28 @@ namespace BrakeCue.Setup
                 Refresh();
             }
 
-            if (ok && (_options.Restart || wasRunning) && !_options.Uninstall)
+            if (ok && wasRunning && !_options.Uninstall)
             {
-                AppendLog("Starting SimHub. If it asks whether to enable the BrakeCue plugin, answer yes.");
+                AppendLog("Starting SimHub.");
                 SimHub.Start(_installer.SimHubDir);
-                if (_options.Repair) { await Task.Delay(1500); Close(); }
             }
             else if (ok)
             {
                 StartButton.Visibility = Visibility.Visible;
             }
+            return ok;
         }
 
         private async Task<bool> EnsureSimHubClosed()
         {
             if (!SimHub.IsRunning) return true;
-            if (_options.WaitForExit)
-            {
-                AppendLog("Waiting for SimHub to exit…");
-                if (await Task.Run(() => SimHub.WaitForExit(TimeSpan.FromSeconds(60)))) return true;
-            }
-            else if (MessageBox.Show(this, "SimHub has to close while BrakeCue is set up. It saves its settings and is started again afterwards.\n\nClose SimHub now?",
-                         "BrakeCue setup", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
+            if (MessageBox.Show(this, "SimHub has to close before the BrakeCue plugin can be replaced or removed.\n\nClose SimHub now?",
+                    "BrakeCue setup", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
             {
                 return false;
             }
-            else
-            {
-                AppendLog("Closing SimHub…");
-                if (await Task.Run(() => SimHub.Close(TimeSpan.FromSeconds(20)))) return true;
-            }
+            AppendLog("Closing SimHub…");
+            if (await Task.Run(() => SimHub.Close(TimeSpan.FromSeconds(20)))) return true;
 
             // Set to minimise to the tray, or busy: the user has to exit it.
             while (SimHub.IsRunning)

@@ -8,11 +8,7 @@ using System.Windows;
 namespace BrakeCue.Setup
 {
     /// <summary>
-    /// BrakeCueSetup.exe [/repair] [/uninstall] [/waitexit] [/restart] [/simhub "dir"]
-    ///   /repair    set the haptic devices up again (the settings page's Fix button uses this)
-    ///   /uninstall remove BrakeCue and give back what it took off the brake channel
-    ///   /waitexit  wait for SimHub to exit first instead of asking to close it
-    ///   /restart   start SimHub when done
+    /// BrakeCueSetup.exe [/uninstall] [/simhub "dir"]
     /// </summary>
     internal static class Program
     {
@@ -33,10 +29,7 @@ namespace BrakeCue.Setup
         {
             var options = new SetupOptions
             {
-                Repair = Has(args, "/repair"),
                 Uninstall = Has(args, "/uninstall"),
-                WaitForExit = Has(args, "/waitexit"),
-                Restart = Has(args, "/restart"),
             };
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             return app.Run(new MainWindow(options));
@@ -64,9 +57,6 @@ namespace BrakeCue.Setup
 
     internal sealed class SetupOptions
     {
-        public bool Repair { get; set; }
         public bool Uninstall { get; set; }
-        public bool WaitForExit { get; set; }
-        public bool Restart { get; set; }
     }
 }

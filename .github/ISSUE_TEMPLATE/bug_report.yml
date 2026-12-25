@@ -27,6 +27,11 @@ body:
       placeholder: Simagic P1000 with haptic reactor
     validations:
       required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Brake effect
+      description: You paste or add this effect in SimHub yourself. If you feel nothing or it feels blurred, copy what the Status card on the BrakeCue page says, and name any other effects on the brake.
   - type: input
     id: versions
     attributes:

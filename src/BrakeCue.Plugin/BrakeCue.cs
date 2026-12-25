@@ -64,7 +64,6 @@ namespace BrakeCuePlugin
         internal string DecelChannel => _sim?.DecelChannel ?? "none";
         internal string CurrentGame { get; private set; } = "";
         internal string DataFolder => BrakeCueFolder();
-        internal string SetupExe => Path.Combine(BrakeCueFolder(), "BrakeCueSetup.exe");
 
         /// <summary>Null until the first check has finished.</summary>
         internal SetupHealth Health { get; private set; }
@@ -156,7 +155,7 @@ namespace BrakeCuePlugin
         {
             Task.Run(() =>
             {
-                var h = SetupCheck.Run(AppDomain.CurrentDomain.BaseDirectory, SetupExe);
+                var h = SetupCheck.Run(AppDomain.CurrentDomain.BaseDirectory);
                 if (!h.Ok) SimHub.Logging.Current.Warn("BrakeCue: " + h.Summary + " " + string.Join(" | ", h.Details));
                 Health = h;
                 HealthChanged?.Invoke();

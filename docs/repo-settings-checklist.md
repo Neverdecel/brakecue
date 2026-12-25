@@ -41,7 +41,7 @@ GitHub's default labels are in place, and the issue forms use three of them: `bu
 | Label | Color | Description |
 |---|---|---|
 | `cue-feel` | `#D93F0B` | How or when a signal plays |
-| `installer` | `#5319E7` | Install, repair or uninstall |
+| `installer` | `#5319E7` | Install, update or uninstall |
 | `hardware` | `#1D76DB` | Pedals, shakers and their setup |
 | `needs-recording` | `#FBCA04` | Waiting for a session recording |
 | `needs-testing` | `#C2E0C6` | Needs a sim, car or pedal the maintainer does not have |

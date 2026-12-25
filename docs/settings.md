@@ -2,7 +2,7 @@
 
 [Documentation index](index.md)
 
-The top of the page is for everyone: *Status* (pedal setup, with *Repair*), *Feel* (strengths, test buttons, the ease-off cue), and *Live* (closeness, cue, over-limit, and how much of the limit has been learned this session). Everything below is under *Advanced*:
+The top of the page is for everyone: *Status* (whether the brake effect is set up, and [what to do](haptic-setup.md#what-the-status-card-says) if not, with buttons that copy the ready-made effect), *Feel* (strengths, test buttons, the ease-off cue), and *Live* (closeness, cue, over-limit, and how much of the limit has been learned this session). Everything below is under *Advanced*:
 
 - **Haptic output**: *Test approach* (slow pulses sweeping into the steady buzz), *Test ease off* and *Test thump*, plus the frequency and strength of buzz and thump and the *Silent below* speed.
 - **Live**: game, car, decel channel in use, `Closeness`, `CueIntensity` and OverLimit bars, plus every internal value including the current signal and grip.

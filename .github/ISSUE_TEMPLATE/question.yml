@@ -4,7 +4,7 @@ labels: [question]
 body:
   - type: markdown
     attributes:
-      value: The [documentation](https://github.com/Neverdecel/brakecue/blob/main/docs/index.md) covers installing, pedal setup and every setting. If something is broken or a cue felt wrong, use the bug report instead.
+      value: The [documentation](https://github.com/Neverdecel/brakecue/blob/main/docs/index.md) covers installing, [adding the brake effect](https://github.com/Neverdecel/brakecue/blob/main/docs/haptic-setup.md) and every setting. If something is broken or a cue felt wrong, use the bug report instead.
   - type: textarea
     id: question
     attributes:

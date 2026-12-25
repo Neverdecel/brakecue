@@ -41,6 +41,8 @@ namespace BrakeCuePlugin
         {
             _plugin = plugin;
             var s = plugin.Settings;
+            LevelFormulaBox.Text = DeviceSetup.LevelFormula;
+            FrequencyFormulaBox.Text = DeviceSetup.FrequencyFormula;
 
             Bind(LearningEnabledBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.LearningEnabled));
             Bind(RecordZonesBox, CheckBox.IsCheckedProperty, nameof(BrakeCueSettings.RecordZones));
@@ -117,9 +119,9 @@ namespace BrakeCuePlugin
             if (h == null) return;
             StatusText.Text = _plugin.Muted ? "Muted after repeated errors; the cue returns with the next session. Details are in SimHub's log." : h.Summary;
             StatusDetails.Text = string.Join(Environment.NewLine, h.Details);
-            RepairButton.Visibility = !h.Ok && h.CanRepair ? Visibility.Visible : Visibility.Collapsed;
-            if (!h.Ok && !h.CanRepair)
-                StatusDetails.Text += Environment.NewLine + "Run BrakeCueSetup.exe again and choose Repair.";
+            SetupSteps.Text = h.Steps;
+            SetupSteps.Visibility = h.Steps.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SetupHelp.IsExpanded = h.NeedsEffect;
         }
 
         private void RefreshTelemetry()
@@ -170,12 +172,48 @@ namespace BrakeCuePlugin
             _plugin.CheckSetup();
         }
 
-        private void OnRepair(object sender, RoutedEventArgs e)
+        private void OnCopySimagicEffect(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("SimHub closes, BrakeCue sets the pedal up again (your settings are backed up first), and SimHub starts again.\n\nContinue?",
-                    "BrakeCue", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-            _plugin.SaveSettings();
-            SetupCheck.RepairAndRestart(_plugin.SetupExe);
+            CopyEffect(HapticDeviceType.Simagic,
+                "Copied. Under Devices, open your Simagic haptic pedals, pick the profile you use and choose Paste effect. It plays on the brake only.");
+        }
+
+        private void OnCopyOtherEffect(object sender, RoutedEventArgs e)
+        {
+            CopyEffect(null,
+                "Copied. Open the page that drives your brake pedal, pick the profile you use and choose Paste effect. Then switch the effect off for every output that is not on the brake pedal.");
+        }
+
+        private void CopyEffect(HapticDeviceType device, string next)
+        {
+            try
+            {
+                Clipboard.SetData(EffectTemplate.ClipboardFormat, EffectTemplate.Create(device));
+                CopyResult.Text = next;
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                CopyResult.Text = "Not copied: another program is using the clipboard. Please try again.";
+            }
+        }
+
+        private void OnCopyLevel(object sender, RoutedEventArgs e)
+        {
+            Copy(LevelFormulaBox);
+        }
+
+        private void OnCopyFrequency(object sender, RoutedEventArgs e)
+        {
+            Copy(FrequencyFormulaBox);
+        }
+
+        private static void Copy(TextBox box)
+        {
+            // Another program can hold the clipboard; the text is then selected for Ctrl+C.
+            try { Clipboard.SetText(box.Text); }
+            catch (System.Runtime.InteropServices.ExternalException) { }
+            box.Focus();
+            box.SelectAll();
         }
 
         private void OnPluginCarChanged()

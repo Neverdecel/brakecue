@@ -40,8 +40,10 @@ There is also an optional **brake-point coach**, off by default: a short tap whe
 | Assetto Corsa EVO | |
 
 - A way to feel it at the brake pedal:
-  - **Simagic haptic pedals** (P1000, P2000, P700, P500): the installer sets up the effect for you.
-  - **A bass shaker or other transducer on the brake pedal**: you add [one SimHub effect by hand](docs/haptic-setup.md#manual-setup--bass-shakers). This still needs testing.
+  - **Simagic haptic pedals** (P1000, P2000, P700, P500): what BrakeCue is developed on.
+  - **A bass shaker or other transducer on the brake pedal**: should work, but is [untested](docs/haptic-setup.md#other-pedals-and-bass-shakers).
+
+  Either way, you copy a ready-made effect from the BrakeCue page and paste it in SimHub. The [setup guide](docs/haptic-setup.md) has the steps.
 
 Other sims are not supported. [Sim support](docs/sim-support.md) lists what BrakeCue reads from each one.
 
@@ -56,17 +58,19 @@ Other sims are not supported. [Sim support](docs/sim-support.md) lists what Brak
 
    The result should match the SHA-256 in the release notes. If it does not, don't run the file.
 3. Run it. You don't need admin rights. If SmartScreen warns, choose *More info → Run anyway*.
-4. The installer finds SimHub, offers to close it and copies the plugin. On Simagic haptic pedals it also sets up the brake effect. It takes other effects off the brake pedal, because SimHub would blend them together; uninstalling puts them back.
+4. The installer finds SimHub, offers to close it and copies the plugin. It does not change your pedal settings.
 5. When SimHub starts again and asks whether to enable BrakeCue, say yes.
+6. **Add the brake effect**: on the BrakeCue page press *Copy effect*, then choose *Paste effect* at the effects of your pedals, and take other effects off the brake. The [setup guide](docs/haptic-setup.md) has the steps. Without the effect you feel nothing.
 
-To update, run the newer installer. To remove BrakeCue, run it again and choose *Uninstall*, or use Windows *Apps*. More in the [install guide](docs/install.md).
+To update, run the newer installer. To remove BrakeCue, run it again and choose *Uninstall*, or use Windows *Apps*. The effect you added stays in SimHub until you delete it. More in the [install guide](docs/install.md).
 
 ## First drive
 
-1. Open *BrakeCue* in SimHub's left menu and check that *Status* says *Ready*. If not, press *Repair and restart SimHub*.
-2. Press *Test approach*, *Test ease off* and *Test thump* to learn the signals. They work outside a game too.
-3. Start at low strength, in a car you know well. Raise it until the buzz is clear but not tiring.
-4. Give it a few corners. BrakeCue relearns the limit every session and adapts as grip changes.
+1. Open *BrakeCue* in SimHub's left menu. On Simagic haptic pedals, *Status* should say *Ready*. If not, it says what to change. With other hardware it cannot check this.
+2. Set *Buzz strength* and *Thump strength* to about 20: both start at 100.
+3. Press *Test approach*, *Test ease off* and *Test thump* to learn the signals. They work outside a game too, except on bass shakers.
+4. Drive a car you know well. Raise the strength until the buzz is clear but not tiring.
+5. Give it a few corners. BrakeCue relearns the limit every session and adapts as grip changes.
 
 ![The top of the BrakeCue settings page, rendered from the plugin's code and not a screenshot: Status says Ready, Feel has four test buttons and two strengths, and Live shows example values](docs/images/settings-page.png)
 

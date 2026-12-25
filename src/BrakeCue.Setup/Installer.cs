@@ -1,35 +1,21 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using BrakeCue.Core;
 using Microsoft.Win32;
 
 namespace BrakeCue.Setup
 {
-    /// <summary>A device as the installer sees it.</summary>
-    internal sealed class DeviceStatus
-    {
-        public DeviceInstance Device { get; set; }
-        public List<ProfileHealth> Profiles { get; set; } = new List<ProfileHealth>();
-        public string Error { get; set; }
-
-        public bool Supported => Device.Type != null;
-        public bool Ok => Supported && Error == null && Profiles.Count > 0 && Profiles.All(p => p.Ok);
-    }
-
     /// <summary>
-    /// Install, repair and uninstall. Every device file is backed up before it is touched, checked
-    /// after the edit and after it is written back, and restored if either check fails. Callers make
-    /// sure SimHub is closed.
+    /// Installs, updates and uninstalls the plugin. Installing never touches SimHub's device files: the
+    /// user adds the brake effect in SimHub. Uninstalling only undoes what an older build's installer
+    /// changed there (<see cref="OldSetupUndo"/>). Callers make sure SimHub is closed.
     /// </summary>
     internal sealed class Installer
     {
         public const string SetupExeName = "BrakeCueSetup.exe";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BrakeCue";
-        private const int BackupsKept = 5;
 
         private readonly Action<string> _log;
 
@@ -45,6 +31,16 @@ namespace BrakeCue.Setup
         private string JournalPath => Path.Combine(DataDir, "setup-journal.json");
         private string InstalledSetupPath => Path.Combine(DataDir, SetupExeName);
 
+        /// <summary>An older build changed other effects, so uninstalling has something to put back.</summary>
+        public bool HasOldSetup
+        {
+            get
+            {
+                try { return SetupJournal.Load(JournalPath).Entries?.Count > 0; }
+                catch (Exception) { return false; } // Uninstall says so and leaves the pedal settings alone.
+            }
+        }
+
         public static string Version => typeof(Installer).Assembly.GetName().Version.ToString(3);
 
         public string InstalledPluginVersion()
@@ -54,33 +50,7 @@ namespace BrakeCue.Setup
             return v.FileMajorPart + "." + v.FileMinorPart + "." + v.FileBuildPart;
         }
 
-        public List<DeviceStatus> Scan()
-        {
-            var result = new List<DeviceStatus>();
-            List<DeviceInstance> devices;
-            try
-            {
-                devices = DeviceInstance.List(SimHubDir);
-            }
-            catch (Exception ex)
-            {
-                Log("Could not read SimHub's device list: " + ex.Message);
-                return result;
-            }
-            foreach (var d in devices)
-            {
-                var s = new DeviceStatus { Device = d };
-                if (d.Type != null)
-                {
-                    try { s.Profiles = DeviceSetup.Inspect(DeviceSetup.Load(d.SettingsPath), d.Type); }
-                    catch (Exception ex) { s.Error = ex.Message; }
-                }
-                result.Add(s);
-            }
-            return result;
-        }
-
-        public void Install(bool configureDevices, bool? telemetryConsent)
+        public void Install(bool? telemetryConsent)
         {
             Directory.CreateDirectory(DataDir);
             CopyPlugin();
@@ -92,54 +62,18 @@ namespace BrakeCue.Setup
                 t.Save(DataDir);
                 Log("Telemetry: " + (telemetryConsent.Value ? "on, thank you" : "off"));
             }
-            if (configureDevices) ConfigureDevices();
             Register();
             Log("BrakeCue " + Version + " installed.");
         }
 
-        /// <summary>Sets up every supported device again. Returns false if one could not be set up.</summary>
-        public bool ConfigureDevices()
-        {
-            var journal = LoadJournal();
-            bool allOk = true;
-            int supported = 0;
-            foreach (var d in DeviceInstance.List(SimHubDir))
-            {
-                if (d.Type == null)
-                {
-                    Log("Skipped " + d.DeviceTypeName + ": not a device BrakeCue sets up (see the manual setup guide).");
-                    continue;
-                }
-                supported++;
-                allOk &= EditDevice(d, doc =>
-                {
-                    var log = new List<string>();
-                    foreach (var e in DeviceSetup.Apply(doc, d.InstanceId, d.Type, 100, keepOtherBrakeEffects: false, log: log)) journal.Merge(e);
-                    log.ForEach(l => Log("  " + l));
-                    var bad = DeviceSetup.Inspect(doc, d.Type).Where(p => !p.Ok).ToList();
-                    if (bad.Count > 0) throw new InvalidOperationException("check after setup failed: " + bad[0].Describe());
-                });
-            }
-            journal.Save(JournalPath);
-            if (supported == 0) Log("No haptic pedals found. BrakeCue still runs; set up the effect by hand (see the guide).");
-            return allOk;
-        }
-
         public void Uninstall(bool removeLearnedData)
         {
-            var journal = LoadJournal();
-            foreach (var d in DeviceInstance.List(SimHubDir).Where(x => x.Type != null))
-            {
-                EditDevice(d, doc =>
-                {
-                    var log = new List<string>();
-                    DeviceSetup.Remove(doc, d.InstanceId, journal.Entries, d.Type, log);
-                    log.ForEach(l => Log("  " + l));
-                });
-            }
+            var undo = OldSetupUndo.Run(SimHubDir, JournalPath, Log);
             TryDelete(PluginPath);
             TryDelete(Path.Combine(SimHubDir, "BrakeCue.pdb"));
-            TryDelete(JournalPath);
+            if (undo == UndoResult.Failed)
+                Log("The brake effects an older BrakeCue switched off could not all be put back. Switch them on by hand in SimHub, or install and uninstall BrakeCue to try again.");
+            else TryDelete(JournalPath);
             if (removeLearnedData)
             {
                 foreach (string dir in new[] { "Cars", "Recordings", "Outbox" })
@@ -150,55 +84,7 @@ namespace BrakeCue.Setup
             Unregister();
             ScheduleSelfDelete();
             Log("BrakeCue removed.");
-        }
-
-        /// <summary>Backs the file up, edits it, checks it, writes it, reads it back. Restores the backup on any failure.</summary>
-        private bool EditDevice(DeviceInstance d, Action<Newtonsoft.Json.Linq.JObject> edit)
-        {
-            Log(d.DeviceTypeName + ":");
-            if (!File.Exists(d.SettingsPath))
-            {
-                Log("  no settings file yet; open the device once in SimHub, then run Repair.");
-                return false;
-            }
-            string backup = d.SettingsPath + ".brakecue-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bak";
-            File.Copy(d.SettingsPath, backup, true);
-            try
-            {
-                var doc = DeviceSetup.Load(d.SettingsPath);
-                edit(doc);
-                string text = DeviceSetup.Serialize(doc);
-                Newtonsoft.Json.Linq.JObject.Parse(text); // never write what SimHub cannot read
-                DeviceSetup.WriteAtomic(d.SettingsPath, text);
-                DeviceSetup.Load(d.SettingsPath);
-                Log("  saved (backup: " + Path.GetFileName(backup) + ")");
-                PruneBackups(d.SettingsPath);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                File.Copy(backup, d.SettingsPath, true);
-                Log("  NOT changed: " + ex.Message);
-                return false;
-            }
-        }
-
-
-        private void PruneBackups(string settingsPath)
-        {
-            var dir = new DirectoryInfo(Path.GetDirectoryName(settingsPath));
-            foreach (var old in dir.GetFiles("settings.json.brakecue-*.bak").OrderByDescending(f => f.Name).Skip(BackupsKept))
-                TryDelete(old.FullName);
-        }
-
-        private SetupJournal LoadJournal()
-        {
-            try { return SetupJournal.Load(JournalPath); }
-            catch (Exception ex)
-            {
-                Log("Setup journal unreadable (" + ex.Message + "); uninstall cannot restore other effects.");
-                return new SetupJournal();
-            }
+            Log("If SimHub still has a BrakeCue effect, it does nothing now. You can delete it, and switch back on what you took off the brake.");
         }
 
         private void CopyPlugin()
@@ -214,7 +100,7 @@ namespace BrakeCue.Setup
             Log("Plugin copied to " + SimHubDir);
         }
 
-        /// <summary>Keeps a copy next to the plugin's data, for Repair from the settings page and for uninstall.</summary>
+        /// <summary>Keeps a copy next to the plugin's data, for uninstalling from Windows.</summary>
         private void CopySelf()
         {
             string self = Assembly.GetExecutingAssembly().Location;
@@ -233,7 +119,7 @@ namespace BrakeCue.Setup
                 k.SetValue("DisplayIcon", InstalledSetupPath);
                 k.SetValue("UninstallString", "\"" + InstalledSetupPath + "\" /uninstall");
                 k.SetValue("NoModify", 1, RegistryValueKind.DWord);
-                k.SetValue("NoRepair", 0, RegistryValueKind.DWord);
+                k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
         }
 

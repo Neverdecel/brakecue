@@ -26,12 +26,10 @@
                 <TextBlock x:Name="SimHubText" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
 
-            <TextBlock Style="{StaticResource Heading}" Text="Haptic pedals" />
-            <TextBlock x:Name="DevicesText" TextWrapping="Wrap" />
-            <CheckBox x:Name="ConfigureBox" IsChecked="True" Margin="0,6,0,0"
-                      Content="Set up the BrakeCue effect on the brake pedal (recommended)" />
-            <TextBlock Style="{StaticResource Hint}"
-                       Text="Adds one effect for iRacing, RaceRoom, Forza Motorsport and Assetto Corsa EVO and takes other effects off the brake pedal, since SimHub blends them into one muddy frequency. Your settings are backed up first, and uninstalling puts them back." />
+            <TextBlock Style="{StaticResource Heading}" Text="After installing: add the brake effect" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="BrakeCue does not change your pedal settings. In SimHub, open BrakeCue in the left menu and press Copy effect. Then open the effects of your pedals and choose Paste effect. The guide has every step." />
+            <Button Content="Open the setup guide" Padding="10,2" Margin="0,6,0,0" HorizontalAlignment="Left" Click="OnGuide" />
 
             <StackPanel x:Name="ConsentPanel">
                 <TextBlock Style="{StaticResource Heading}" Text="Help improve BrakeCue" />
@@ -43,7 +41,6 @@
 
             <StackPanel Orientation="Horizontal" Margin="0,16,0,8">
                 <Button x:Name="InstallButton" Content="Install" Padding="18,4" FontWeight="SemiBold" Click="OnInstall" />
-                <Button x:Name="RepairButton" Content="Repair pedal setup" Padding="12,4" Margin="8,0,0,0" Click="OnRepair" />
                 <Button x:Name="UninstallButton" Content="Uninstall" Padding="12,4" Margin="8,0,0,0" Click="OnUninstall" />
                 <Button x:Name="StartButton" Content="Start SimHub" Padding="12,4" Margin="8,0,0,0" Click="OnStartSimHub" Visibility="Collapsed" />
             </StackPanel>

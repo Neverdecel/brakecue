@@ -2,6 +2,8 @@
 
 [Documentation index](index.md)
 
+The [ready-made brake effect](haptic-setup.md) uses `HapticLevel` and `HapticFrequency`, so you only need this page to build something of your own.
+
 SimHub prefixes them with the plugin name, so they appear as `BrakeCue.<Name>`.
 
 | Property | Meaning |
@@ -41,7 +43,7 @@ These were missing from the list above:
 
 | Property | Meaning |
 |----------|---------|
-| `SetupOk` | false when the pedal setup check on the *Status* card found a problem |
+| `SetupOk` | false when the pedal setup check on the *Status* card found a problem; true when there is no device it can check |
 | `Muted` | true while the cue is muted after repeated plugin errors, until the next session |
 | `FlaggedZones` | zones marked with `FlagZone` |
 

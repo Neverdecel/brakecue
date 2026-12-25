@@ -1,6 +1,6 @@
 # Release v0.2.0
 
-Draft notes and steps. Nothing here has been published. Building needs Windows with SimHub, and tagging, uploading and publishing are for the maintainer only.
+Draft notes and steps. Nothing here has been published. Building works on Windows with SimHub or on Linux, trying the result needs Windows with SimHub, and tagging, uploading and publishing are for the maintainer only.
 
 ## Release notes
 
@@ -20,7 +20,9 @@ Copy everything between the two lines into the GitHub release, and replace `<SHA
 **What is in it**
 
 - Support for iRacing, RaceRoom, Forza Motorsport (2023) and Assetto Corsa EVO.
-- An installer that sets up the brake effect on Simagic haptic pedals and can repair or undo it. Bass shakers need [one effect set up by hand](https://github.com/Neverdecel/brakecue/blob/v0.2.0/docs/haptic-setup.md).
+- An installer that adds the plugin and leaves your pedal settings alone. You add [one brake effect](https://github.com/Neverdecel/brakecue/blob/v0.2.0/docs/haptic-setup.md).
+- A ready-made brake effect: copy it on the BrakeCue page and paste it in SimHub, without typing formulas.
+- A status check for Simagic haptic pedals that says what is missing or blurs the cue.
 - A braking limit that is learned afresh every session.
 - An optional brake-point coach, off by default.
 
@@ -41,7 +43,8 @@ Copy everything between the two lines into the GitHub release, and replace `<SHA
    ```
 
 3. Run it. You don't need admin rights. The installer is not code-signed, so Windows SmartScreen may warn: *More info → Run anyway*.
-4. When SimHub asks whether to enable BrakeCue, say yes. Then open *BrakeCue* in its left menu and press the test buttons.
+4. When SimHub asks whether to enable BrakeCue, say yes.
+5. Add the brake effect: press *Copy effect* on the BrakeCue page, then choose *Paste effect* at the effects of your pedals. The details are in the [setup guide](https://github.com/Neverdecel/brakecue/blob/v0.2.0/docs/haptic-setup.md). Then press the test buttons on the BrakeCue page, at low strength first. With a bass shaker, do that while a game is running.
 
 If a cue felt wrong, please [open an issue](https://github.com/Neverdecel/brakecue/issues/new/choose) and attach that session's recording.
 
@@ -49,7 +52,7 @@ If a cue felt wrong, please [open an issue](https://github.com/Neverdecel/brakec
 
 ## Release steps
 
-Run these on Windows, in PowerShell, in the repository folder. You need SimHub and the .NET 8 SDK.
+Run these on Windows, in PowerShell, in the repository folder. You need SimHub and the .NET 8 SDK. Steps 1, 2, 4 and 5 also work on Linux.
 
 ### 1. Prepare the commit
 
@@ -68,9 +71,15 @@ powershell -File tools\Build-Release.ps1
 
 This runs the core tests, builds `dist\BrakeCueSetup-0.2.0.exe` and prints its SHA-256. If SimHub is not in its default folder, add `-SimHubDir "D:\path\to\SimHub"`. If Windows refuses to run scripts, use `powershell -ExecutionPolicy Bypass -File tools\Build-Release.ps1`.
 
+On Linux, run this instead. It needs neither SimHub nor the .NET SDK installed, see [Building on Linux](building.md#building-on-linux):
+
+```bash
+tools/build-release.sh
+```
+
 ### 3. Verify
 
-Both commands should give the hash the build printed:
+If you built on Linux, copy that exe to the Windows PC first. Both commands should give the hash the build printed:
 
 ```powershell
 Get-FileHash dist\BrakeCueSetup-0.2.0.exe -Algorithm SHA256
@@ -81,11 +90,19 @@ Put that hash in the release notes. A new build can have a different hash, so if
 
 Then try that exact file on your rig:
 
-- [ ] It installs, and *Status* says *Ready*
+- [ ] Before installing, copy `PluginsData\Common\Devices` in the SimHub folder, so you can compare and go back
+- [ ] It installs over the older build. With SimHub already closed beforehand, the brake effect, the other effects and `PluginsData\Common\BrakeCue\setup-journal.json` are unchanged, and *Status* says *Ready*
+- [ ] *Uninstall* removes the effect the older build added and puts the other brake effects back
+- [ ] After a new install, *Status* says the brake effect is missing and *Add the brake effect* is open
+- [ ] *Copy effect for Simagic pedals*, then *Paste effect* on the pedals' page in SimHub, adds one effect called *BrakeCue* at the end of the list. The other effects are unchanged
+- [ ] The pasted effect is on for the brake and off for clutch and throttle, with *Force frequencies* and *Always execute* on and a formula in every corner
+- [ ] Following `docs/haptic-setup.md` word for word works, and every name in it matches SimHub, also in *If pasting does not work*: *Paste effect*, *Add effect*, *Custom effect*, *Force frequencies*, *Always execute*, the brake channel and the profile choice
+- [ ] If you have a bass shaker or motor output: *Copy effect for other pedals or shakers* pastes there too
+- [ ] After a SimHub restart, *Status* says *Ready* for the pasted effect
+- [ ] With another effect back on the brake and SimHub restarted, *Status* names it. With it off again, *Ready* returns
 - [ ] The three test buttons play the right signals
 - [ ] The cue works in at least one sim. Note which one.
-- [ ] *Repair* works
-- [ ] *Uninstall* puts the other brake effects back
+- [ ] A second *Uninstall*, with SimHub already closed, leaves the pasted effect, and no file in `PluginsData\Common\Devices` changes
 
 ### 4. Tag
 

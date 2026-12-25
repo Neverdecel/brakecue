@@ -22,7 +22,7 @@ If there is no **Report a vulnerability** button, open an issue that only asks f
 
 ## What is useful to know
 
-- **The installer** runs without admin rights. It copies the plugin into the SimHub folder and edits SimHub's device files, after backing them up. It is not code-signed, so check its SHA-256 against the release notes ([how](docs/install.md#check-the-download)).
+- **The installer** runs without admin rights. It copies the plugin into the SimHub folder and does not change SimHub's device files. There is one exception: uninstalling undoes the pedal setup that a development build from before 0.2.0 made, after a backup. It is not code-signed, so check its SHA-256 against the release notes ([how](docs/install.md#check-the-download)).
 - **Telemetry** is off. No telemetry server is deployed and the endpoint in the code is empty, so this version sends nothing. The code for the server is in `telemetry/`, and reports about it are welcome too.
 - **Recordings** of your braking stay on your PC, in SimHub's `PluginsData\Common\BrakeCue` folder.
 

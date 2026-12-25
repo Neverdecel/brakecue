@@ -24,7 +24,7 @@ for (const [, label] of read('settings-page.html').matchAll(/data-t>([^<]+)</g))
 
 const tmp = mkdtempSync(join(tmpdir(), 'brakecue-images-'));
 try {
-  for (const [name, width, height, scale] of [['settings-page', 800, 625, 2], ['signals', 1000, 632, 2], ['social-preview', 1280, 640, 1]]) {
+  for (const [name, width, height, scale] of [['settings-page', 800, 653, 2], ['signals', 1000, 632, 2], ['social-preview', 1280, 640, 1]]) {
     const page = join(tmp, name + '.html');
     writeFileSync(page, read(name + '.html').replace('/*WAVE*/', () => read('wave.js')).replace('/*DATA*/null', () => data));
     execFileSync(process.env.CHROMIUM || 'chromium', ['--headless', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${tmp}/profile`,

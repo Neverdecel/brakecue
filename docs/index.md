@@ -10,8 +10,8 @@ New here? Start with the [README](../README.md).
 
 ## Using BrakeCue
 
-- [Install](install.md): install, check the download, update, repair, uninstall
-- [Haptic setup](haptic-setup.md): Simagic pedals, manual setup, bass shakers
+- [Install](install.md): install, update, uninstall, check the download
+- [Haptic setup](haptic-setup.md): copy the ready-made brake effect into SimHub, on Simagic pedals, other pedals and shakers
 - [Settings page](settings.md): what each part of the page does
 - [Sim support](sim-support.md): what is read from each sim, and accelerometer calibration
 

@@ -5,10 +5,23 @@
 Download `BrakeCueSetup-0.2.0.exe` from the [Releases page](https://github.com/Neverdecel/brakecue/releases) and [check it](#check-the-download). If v0.2.0 is not listed there yet, there is no packaged release: build the installer yourself with `tools\Build-Release.ps1` (see [Building](building.md)).
 
 1. Run `BrakeCueSetup-<version>.exe`. No admin rights needed. Windows SmartScreen may warn because the installer is not code-signed yet: *More info → Run anyway*.
-2. It finds SimHub, offers to close it, copies the plugin, and on Simagic haptic pedals sets up the brake effect for you (see [Haptic setup](haptic-setup.md)).
-3. SimHub starts again and asks whether to enable the BrakeCue plugin: say yes. Open *BrakeCue* in SimHub's left menu, check that *Status* says *Ready*, and press the test buttons.
+2. It finds SimHub, offers to close it, and copies the plugin. It does not change your pedal settings.
+3. SimHub starts again and asks whether to enable the BrakeCue plugin: say yes.
+4. Add the brake effect: copy it on the BrakeCue page and paste it in SimHub, as described in [Haptic setup](haptic-setup.md). Until you do, you feel nothing.
 
-Run the installer again to update. *Repair* re-applies the pedal setup, and *Uninstall* removes BrakeCue (also under Windows *Apps*) and gives the brake pedal back to the effects it took it from.
+SimHub has to be closed while the installer works, because it keeps the plugin file in use.
+
+## Update
+
+Run the newer installer. Your brake effect and your BrakeCue settings stay as they are.
+
+## Uninstall
+
+Run the installer and choose *Uninstall*, or use Windows *Apps*. It removes the plugin and asks whether to delete your learned data and recordings too.
+
+The effect you added in SimHub stays, but does nothing. You can delete it, and switch back on the effects you took off the brake.
+
+Did you use a development build from before 0.2.0 that set up the pedals itself? Then uninstalling still undoes that: it backs up SimHub's file for the pedals, removes the effect that build added and puts back what it took off the brake. An effect you made yourself stays.
 
 ## Check the download
 

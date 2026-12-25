@@ -61,9 +61,9 @@ namespace BrakeCue.Setup
         public static bool IsRunning => Process.GetProcessesByName(ProcessName).Length > 0;
 
         /// <summary>
-        /// Asks SimHub to close as if its window was closed, and waits. SimHub writes its device
-        /// settings on exit, so it must be gone before they are edited. Returns false when it is still
-        /// running (e.g. set to minimise to the tray), in which case the user has to exit it.
+        /// Asks SimHub to close as if its window was closed, and waits. The plugin DLL is in use while
+        /// SimHub runs. Returns false when it is still running (e.g. set to minimise to the tray), in
+        /// which case the user has to exit it.
         /// </summary>
         public static bool Close(TimeSpan timeout)
         {

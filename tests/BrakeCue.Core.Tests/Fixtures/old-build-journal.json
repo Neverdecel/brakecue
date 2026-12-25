@@ -1,0 +1,64 @@
+{
+  "Entries": [
+    {
+      "InstanceId": "0730d762-69b7-40cb-b518-95fe6e460c6a",
+      "ProfileId": "bcae9aa5-7c26-421b-a46c-7c021d71067b",
+      "ContainerId": "ec18a680-f93f-4ebf-a5b8-03a99112a686",
+      "ContainerType": "ABSActiveEffectContainer",
+      "Disabled": false,
+      "BrakeOff": [
+        "All"
+      ],
+      "Added": [
+        "Front",
+        "Rear",
+        "Left",
+        "Right",
+        "FrontLeft",
+        "FrontRight",
+        "RearLeft",
+        "RearRight"
+      ]
+    },
+    {
+      "InstanceId": "0730d762-69b7-40cb-b518-95fe6e460c6a",
+      "ProfileId": "bcae9aa5-7c26-421b-a46c-7c021d71067b",
+      "ContainerId": "962b7bc4-29d7-4059-afbe-7f2ece89d31b",
+      "ContainerType": "WheelsSpinAndLockContainer",
+      "Disabled": true,
+      "BrakeOff": [
+        "All"
+      ],
+      "Added": [
+        "Front",
+        "Rear",
+        "Left",
+        "Right",
+        "FrontLeft",
+        "FrontRight",
+        "RearLeft",
+        "RearRight"
+      ]
+    },
+    {
+      "InstanceId": "0730d762-69b7-40cb-b518-95fe6e460c6a",
+      "ProfileId": "bcae9aa5-7c26-421b-a46c-7c021d71067b",
+      "ContainerId": "8694213a-6582-4927-856a-be288350a79a",
+      "ContainerType": "TractionLossContainer",
+      "Disabled": false,
+      "BrakeOff": [
+        "All"
+      ],
+      "Added": [
+        "Front",
+        "Rear",
+        "Left",
+        "Right",
+        "FrontLeft",
+        "FrontRight",
+        "RearLeft",
+        "RearRight"
+      ]
+    }
+  ]
+}

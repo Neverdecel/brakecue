@@ -21,10 +21,40 @@
                 <StackPanel>
                     <TextBlock x:Name="StatusText" FontWeight="SemiBold" TextWrapping="Wrap" Text="Checking the pedal setup…" />
                     <TextBlock x:Name="StatusDetails" Style="{StaticResource Hint}" />
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <Button x:Name="RepairButton" Content="Repair and restart SimHub" Padding="10,2" Click="OnRepair" Visibility="Collapsed" />
-                        <Button Content="Check again" Padding="10,2" Margin="8,0,0,0" Click="OnRecheck" />
-                    </StackPanel>
+                    <TextBlock x:Name="SetupSteps" TextWrapping="Wrap" Margin="0,2,0,6" />
+                    <Button Content="Check again" Padding="10,2" HorizontalAlignment="Left" Click="OnRecheck" />
+                    <Expander x:Name="SetupHelp" Header="Add the brake effect" Margin="0,8,0,0">
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBlock TextWrapping="Wrap"
+                                       Text="Copy the ready-made effect here. Then open the effects of your pedals or shaker in SimHub, pick the profile you use and choose Paste effect. This adds one effect and changes nothing else in the profile." />
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="Copy effect for Simagic pedals" Padding="10,2" Margin="0,0,8,4" Click="OnCopySimagicEffect" />
+                                <Button Content="Copy effect for other pedals or shakers" Padding="10,2" Margin="0,0,0,4" Click="OnCopyOtherEffect" />
+                            </WrapPanel>
+                            <TextBlock x:Name="CopyResult" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,6" />
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="If pasting does not work, add a Custom effect by hand, with Force frequencies and Always execute on and these formulas:" />
+                            <Grid Margin="0,2,0,0" HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="140" />
+                                    <ColumnDefinition Width="230" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="30" />
+                                    <RowDefinition Height="30" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Strength formula" VerticalAlignment="Center" />
+                                <TextBox x:Name="LevelFormulaBox" Grid.Column="1" IsReadOnly="True" FontFamily="Consolas" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Content="Copy" Padding="10,2" Margin="8,0,0,0" VerticalAlignment="Center" Click="OnCopyLevel" />
+                                <TextBlock Grid.Row="1" Text="Frequency formula" VerticalAlignment="Center" />
+                                <TextBox x:Name="FrequencyFormulaBox" Grid.Row="1" Grid.Column="1" IsReadOnly="True" FontFamily="Consolas" VerticalAlignment="Center" />
+                                <Button Grid.Row="1" Grid.Column="2" Content="Copy" Padding="10,2" Margin="8,0,0,0" VerticalAlignment="Center" Click="OnCopyFrequency" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                                       Text="Full guide: github.com/Neverdecel/brakecue, docs/haptic-setup.md" />
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </GroupBox>
 
@@ -51,7 +81,7 @@
             <GroupBox Header="Feel" Style="{StaticResource Section}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Hint}"
-                               Text="Pressing: pulses that speed up, then a steady buzz at the limit. Releasing: a double pulse means ease off. Any time: a low thump means past the limit. The test buttons work outside a game too." />
+                               Text="Pressing: pulses that speed up, then a steady buzz at the limit. Releasing: a double pulse means ease off. Any time: a low thump means past the limit. The test buttons work outside a game too, except on bass shakers." />
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <Button Content="Test approach" Padding="10,2" Click="OnTestApproach" />
                         <Button Content="Test ease off" Padding="10,2" Margin="8,0,0,0" Click="OnTestEaseOff" />
@@ -105,7 +135,7 @@
                     <GroupBox Header="Haptic output" Style="{StaticResource Section}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Hint}"
-                                       Text="One SimHub Custom effect plays everything: strength [BrakeCue.HapticLevel], frequency [BrakeCue.HapticFrequency] with Force frequencies on. The installer sets this up on Simagic pedals, which play 10..50 Hz." />
+                                       Text="One SimHub Custom effect plays everything: strength [BrakeCue.HapticLevel], frequency [BrakeCue.HapticFrequency] with Force frequencies on. Copy it under Status and paste it in SimHub. Simagic pedals play 10..50 Hz." />
                             <StackPanel x:Name="HapticPanel" />
                         </StackPanel>
                     </GroupBox>

@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
-using System.Windows;
 using BrakeCue.Core;
 
 namespace BrakeCuePlugin
@@ -18,8 +15,11 @@ namespace BrakeCuePlugin
 
         public List<string> Details { get; } = new List<string>();
 
-        /// <summary>A supported device is present, so the installer can fix it.</summary>
-        public bool CanRepair { get; set; }
+        /// <summary>What to do in SimHub; empty when there is nothing to do.</summary>
+        public string Steps { get; set; } = "";
+
+        /// <summary>The user probably still has to add the effect, so the page opens the part that offers it.</summary>
+        public bool NeedsEffect { get; set; }
 
         public string DeviceTypes { get; set; } = "";
     }
@@ -27,11 +27,13 @@ namespace BrakeCuePlugin
     /// <summary>
     /// Reads SimHub's device files (never writes them: SimHub owns them while it runs) and says whether
     /// the cue will reach the brake pedal cleanly. SimHub saves device changes on exit, so a change made
-    /// in its UI since the last start shows up after a restart.
+    /// in its UI since the last start shows up after a restart. Fixing anything is up to the user.
     /// </summary>
     internal static class SetupCheck
     {
-        public static SetupHealth Run(string simHubDir, string setupExe)
+        private const string Restart = " Then restart SimHub: it saves device changes when it closes, and BrakeCue can only see them after that.";
+
+        public static SetupHealth Run(string simHubDir)
         {
             var h = new SetupHealth();
             List<DeviceInstance> devices;
@@ -49,14 +51,15 @@ namespace BrakeCuePlugin
             var supported = devices.Where(d => d.Type != null).ToList();
             if (supported.Count == 0)
             {
-                // A bass shaker or another pedal: set up by hand, nothing to check here.
+                // A bass shaker or another pedal: nothing to check here.
                 h.Ok = true;
-                h.Summary = "No Simagic haptic pedals found. Drive your own effect with [BrakeCue.HapticLevel] and [BrakeCue.HapticFrequency].";
+                h.NeedsEffect = true;
+                h.Summary = "No device found that BrakeCue can check.";
+                h.Steps = "This is normal with a bass shaker or other pedals. Add the effect below to the output of your brake pedal, and keep other effects off that output. Then use the test buttons. With a bass shaker, do that while a game is running.";
                 return h;
             }
 
-            h.CanRepair = File.Exists(setupExe);
-            bool allOk = true;
+            bool allOk = true, missing = false, altered = false, blurred = false;
             foreach (var d in supported)
             {
                 try
@@ -64,6 +67,9 @@ namespace BrakeCuePlugin
                     foreach (var p in DeviceSetup.Inspect(DeviceSetup.Load(d.SettingsPath), d.Type))
                     {
                         allOk &= p.Ok;
+                        missing |= !p.HasEffect;
+                        altered |= p.EffectProblems.Count > 0;
+                        blurred |= p.Conflicts.Count > 0;
                         h.Details.Add((p.Ok ? "✓ " : "! ") + d.Type.Name + ", profile \"" + p.Name + "\": " + p.Describe());
                     }
                 }
@@ -74,18 +80,27 @@ namespace BrakeCuePlugin
                 }
             }
             h.Ok = allOk;
-            h.Summary = allOk ? "Ready: the cue is set up on your brake pedal." : "The pedal setup needs a repair: the cue may be missing or blurred.";
+            if (allOk) h.Summary = "Ready: the cue is set up on your brake pedal.";
+            else if (missing)
+            {
+                h.NeedsEffect = true;
+                h.Summary = "The brake effect is missing. Copy it here and paste it in SimHub.";
+                h.Steps = "Press Copy effect for Simagic pedals below. Under Devices, open your Simagic haptic pedals, pick the profile named above and choose Paste effect."
+                    + (blurred ? " Take the other effects named above off the brake, and note which, so you can put them back later." : "") + Restart;
+            }
+            else if (altered || blurred)
+            {
+                h.Summary = altered ? "The brake effect needs a change by hand in SimHub." : "Other effects on the brake pedal blur the cue.";
+                h.Steps = "Under Devices, open your Simagic haptic pedals and change what is named above in that profile."
+                    + (blurred ? " Note which effects you take off the brake, so you can put them back later." : "") + Restart;
+            }
+            else
+            {
+                h.NeedsEffect = true;
+                h.Summary = "The pedal settings could not be read.";
+                h.Steps = "Open the pedals under Devices once, restart SimHub and check again. If you have not added the brake effect yet, you can do that below.";
+            }
             return h;
-        }
-
-        /// <summary>
-        /// Starts the installer in repair mode and closes SimHub, which has to be closed for its device
-        /// files to be edited. The installer waits for the exit and starts SimHub again.
-        /// </summary>
-        public static void RepairAndRestart(string setupExe)
-        {
-            Process.Start(new ProcessStartInfo(setupExe, "/repair /waitexit /restart") { UseShellExecute = true });
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown()));
         }
     }
 }
